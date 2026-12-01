@@ -36,11 +36,20 @@ function start() {
   }
   map = L.map('map', { zoomControl: false, attributionControl: true, minZoom: 5, maxZoom: 17, worldCopyJump: false })
     .setView([53.0, -1.6], 6);
-  // CARTO's dark map (OpenStreetMap data), tinted navy by the map background in style.css
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    subdomains: 'abcd', maxZoom: 19, className: 'base-tiles',
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+  // Base map: OpenFreeMap's 'Fiord' style (OpenStreetMap data; free, no key, no limits), drawn by
+  // MapLibre and dimmed over Vouch navy in style.css. If the phone can't draw it, OpenStreetMap's
+  // own map, darkened, so there's always a map.
+  const osmFallback = () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, className: 'osm-dark',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
   }).addTo(map);
+  try {
+    if (!L.maplibreGL || !window.maplibregl) throw new Error('MapLibre not loaded');
+    L.maplibreGL({
+      style: 'https://tiles.openfreemap.org/styles/fiord',
+      attribution: '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>'
+    }).addTo(map);
+  } catch (e) { console.log('[map] vector map unavailable, using OpenStreetMap tiles:', e.message); osmFallback(); }
   // OpenRailwayMap: every real track, with signals and electrification as mapped. Optional layer
   map.createPane('rails').style.zIndex = 250;
   railLayer = L.tileLayer('https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png', {

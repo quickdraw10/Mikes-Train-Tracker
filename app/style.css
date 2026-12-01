@@ -198,11 +198,13 @@ body[data-tab="map"] { overflow: hidden; }
 .leaflet-control-attribution a { color: #C9D3E8 !important; }
 
 /* OpenStreetMap tiles turned into a dark map, then let the navy show through */
-/* CARTO's dark map over Vouch navy, so the map reads navy rather than grey */
+/* OpenFreeMap 'Fiord' (slate blue), dimmed over Vouch navy so the map reads deep navy */
 #map.leaflet-container { background: var(--navy); }
-.base-tiles { opacity: 0.86; }
-/* OpenRailwayMap's tracks, softened to sit with the dark map */
-.rail-tiles { opacity: 0.8; filter: saturate(0.85); }
+.leaflet-gl-layer { filter: brightness(0.62) saturate(1.15); opacity: 0.92; }
+/* fallback: OpenStreetMap's own map, inverted and darkened */
+.osm-dark { filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.92) saturate(0.55); opacity: 0.78; }
+/* OpenRailwayMap's tracks: kept quiet so the trains stay the brightest thing on the map */
+.rail-tiles { opacity: 0.42; filter: saturate(0.45) brightness(0.9); }
 .mbtn.rails[aria-pressed="true"] { background: var(--navy); color: var(--trim); box-shadow: 0 6px 18px rgba(0,0,0,0.45), inset 0 0 0 1.5px var(--trim); }
 
 /* ---------- York panel, IECC screen style ---------- */
