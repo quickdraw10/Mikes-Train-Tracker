@@ -19,6 +19,7 @@ const STATION_ZOOM = 11;   // station dots from here in
 const LABEL_ZOOM = 13;     // station names from here in
 
 let map, trainLayer, stationLayer, meLayer, pathLayer, luLineLayer;
+let railLayer = null;
 let started = false;
 let refreshTimer, sheetTimer;
 
@@ -35,11 +36,27 @@ function start() {
   }
   map = L.map('map', { zoomControl: false, attributionControl: true, minZoom: 5, maxZoom: 17, worldCopyJump: false })
     .setView([53.0, -1.6], 6);
-  // OpenStreetMap's free map, darkened to navy in style.css (.leaflet-tile-pane)
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  // CARTO's dark map (OpenStreetMap data), tinted navy by the map background in style.css
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    subdomains: 'abcd', maxZoom: 19, className: 'base-tiles',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
   }).addTo(map);
+  // OpenRailwayMap: every real track, with signals and electrification as mapped. Optional layer
+  map.createPane('rails').style.zIndex = 250;
+  railLayer = L.tileLayer('https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png', {
+    subdomains: 'abc', maxZoom: 19, pane: 'rails', className: 'rail-tiles',
+    attribution: 'Tracks: <a href="https://www.openrailwaymap.org/">OpenRailwayMap</a> (CC-BY-SA)'
+  });
+  let railsOn = false;
+  try { railsOn = localStorage.getItem('mtt-rails') === '1'; } catch { /* private browsing */ }
+  const railBtn = document.getElementById('rails');
+  const setRails = (on) => {
+    if (on) railLayer.addTo(map); else railLayer.remove();
+    railBtn.setAttribute('aria-pressed', String(on));
+    try { localStorage.setItem('mtt-rails', on ? '1' : '0'); } catch { /* fine */ }
+  };
+  setRails(railsOn);
+  railBtn.addEventListener('click', () => setRails(railBtn.getAttribute('aria-pressed') !== 'true'));
   map.createPane('lulines').style.zIndex = 390; // Tube lines sit under the stops and trains
   luLineLayer = L.layerGroup().addTo(map);
   stationLayer = L.layerGroup().addTo(map);
