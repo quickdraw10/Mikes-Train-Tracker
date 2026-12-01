@@ -134,12 +134,24 @@ if (live) {
   }, 5 * 60000);
 
   // ---- timetable: load now, then each morning after the new file is out (~06:00) ----
+  let ttLoading = false;
   const loadTt = async () => {
+    if (ttLoading) return;
+    ttLoading = true;
     try { await loadTimetable(tt, { user, pass }); attachAll(nat); stats.timetable = { schedules: tt.schedules, dates: tt.dates }; }
     catch (e) { console.log('[timetable] failed:', e.message, '— retrying in 30 min'); setTimeout(loadTt, 30 * 60000); }
+    finally { ttLoading = false; }
   };
   loadTt();
-  setInterval(() => { const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: 'numeric', hourCycle: 'h23' }).format(new Date())); if (h === 6 && Date.now() - (tt.loadedAt || 0) > 12 * 3600000) loadTt(); }, 10 * 60000);
+  // Reload just after midnight, so 'tomorrow' is always the real tomorrow, and again at 6am when
+  // Network Rail's fresh file (with the latest short-notice changes) is out.
+  setInterval(() => {
+    const now = new Date();
+    const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: 'numeric', hourCycle: 'h23' }).format(now));
+    const today = now.toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+    if (tt.dates.length && tt.dates[1] !== today) return loadTt(); // a new day has started
+    if (h === 6 && Date.now() - (tt.loadedAt || 0) > 5 * 3600000) loadTt();
+  }, 10 * 60000);
 
   const { connectFeeds } = await import('./feeds.js');
   connectFeeds({

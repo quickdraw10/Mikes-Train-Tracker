@@ -11,6 +11,9 @@ import { trainSheet } from './mapview.js';
 
 const fx = { from: null, to: null, day: 0, time: '', results: null, busy: false, picking: null, q: '' };
 const nowHHMM = () => new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
+// the date each button means, in Britain: "Tue 1 Dec"
+const ukDay = (d) => new Date(Date.now() + d * 86400000).toLocaleDateString('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short' });
+const smallHours = () => Number(new Date().toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hourCycle: 'h23' })) < 5;
 const gbOnly = (h) => !BY_CRS.get(h.crs) || !BY_CRS.get(h.crs).country;
 
 function pickerHTML() {
@@ -28,7 +31,7 @@ function resultsHTML() {
   const r = fx.results;
   if (!r) return '';
   if (r.error) return `<div class="empty">${esc(r.error)}</div>`;
-  const when = r.day < 0 ? 'yesterday' : r.day > 0 ? 'tomorrow' : 'today';
+  const when = (r.day < 0 ? 'yesterday' : r.day > 0 ? 'tomorrow' : 'today') + ` (${ukDay(r.day)})`;
   if (!r.trains.length) return `<div class="empty">No passenger trains ${fx.to ? `from ${esc(fx.from.label)} to ${esc(fx.to.label)}` : 'from there'} between 90 minutes before and 2 hours after ${esc(r.time)} ${when}.</div>`;
   const head = `<div class="note">${r.trains.length} train${r.trains.length === 1 ? '' : 's'} ${when}, from 90 minutes before ${esc(r.time)} to 2 hours after. The nearest to ${esc(r.time)} is highlighted.</div>`;
   return head + `<section class="list">${r.trains.map((f, i) => {
@@ -49,7 +52,8 @@ function html() {
       <div class="find-form">
         ${fx.picking === 'from' ? pickerHTML() : stationBtn('from', fx.from, 'Choose a station')}
         ${fx.picking === 'to' ? pickerHTML() : stationBtn('to', fx.to, 'Any destination (optional)')}
-        <div class="segctl find-day" role="tablist">${[[-1, 'Yesterday'], [0, 'Today'], [1, 'Tomorrow']].map(([d, n]) => `<button role="tab" data-act="day" data-arg="${d}" aria-selected="${fx.day === d}">${n}</button>`).join('')}</div>
+        <div class="segctl find-day" role="tablist">${[[-1, 'Yesterday'], [0, 'Today'], [1, 'Tomorrow']].map(([d, n]) => `<button role="tab" data-act="day" data-arg="${d}" aria-selected="${fx.day === d}">${n}<small class="day-date">${ukDay(d)}</small></button>`).join('')}</div>
+        ${smallHours() ? `<p class="note day-hint">It's after midnight, so this morning's trains are under <b>Today</b> (${ukDay(0)}).</p>` : ''}
         <label class="find-time"><span>${fx.to ? 'Around' : 'Departing at'}</span><input id="fx-time" type="time" value="${esc(fx.time || nowHHMM())}"></label>
         <button class="find-go" data-act="go"${fx.busy ? ' disabled' : ''}>${fx.busy ? 'Finding…' : 'Find'}</button>
       </div>

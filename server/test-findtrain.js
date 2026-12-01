@@ -57,4 +57,15 @@ test('with a destination: trains around the time that go on to stop there', () =
   assert.equal(findTrains(nat, ['GLC'], '17:10', Date.now(), 0, ['CRS']).trains.length, 0, 'passing Carstairs is not stopping there');
 });
 
+test('part of a journey: boarding mid-route (Carlisle) for a stop on the way, like York to Birmingham on a train from Scotland', () => {
+  const r = findTrains(nat, ['CAR'], '18:45', Date.now(), 0, ['EUS']);
+  assert.equal(r.trains.length, 1);
+  assert.equal(r.trains[0].headcode, '1M15'); assert.equal(r.trains[0].dep, '18:52'); assert.equal(r.trains[0].toArr, '22:10'); assert.equal(r.trains[0].origin, 'Glasgow Central');
+});
+
+test('a day the timetable doesn\'t hold says so, rather than "no trains"', () => {
+  const r = findTrains(nat, ['GLC'], '17:34', Date.now(), 1);
+  assert.match(r.error, /isn't loaded yet/);
+});
+
 console.log(`\n${passed} find-a-train tests passed`);

@@ -671,3 +671,8 @@ button.dl-row.link { cursor: pointer; }
 .find-st b.ph { color: var(--text2); font-weight: 500; }
 .find-st i[data-act] { cursor: pointer; }
 .row.grow.nearest { box-shadow: inset 4px 0 0 var(--trim); background: color-mix(in srgb, var(--trim) 10%, transparent); }
+
+/* Find a train: the date under each day button */
+.find-day button { display: flex; flex-direction: column; align-items: center; line-height: 1.15; }
+.find-day .day-date { font-size: 0.72em; opacity: 0.75; font-weight: 500; margin-top: 2px; }
+.day-hint b { color: var(--trim); }

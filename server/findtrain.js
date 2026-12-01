@@ -38,7 +38,12 @@ export function findTrains(nat, stations, time, now = Date.now(), day = 0, to = 
   // always offer a choice: from 90 minutes before the time to 2 hours after
   const before = 90, after = 120;
   const date = ukDate(now + day * 86400000), nowM = day < 0 ? 1440 * 2 : day > 0 ? -1 : ukMins(now);
-  const sched = tt.byDate.get(date) || new Map();
+  // a day the timetable doesn't hold: say so, rather than 'no trains'
+  if (!tt.byDate.has(date)) {
+    const nice = new Date(date + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+    return { error: `The timetable for ${nice} isn't loaded yet (it updates just after midnight). Try again in a few minutes.` };
+  }
+  const sched = tt.byDate.get(date);
   // live trains by schedule, so each result can open the running train
   const live = new Map();
   for (const t of nat.trains.values()) if (t.sched) live.set(t.sched.uid + '|' + (t.runDate || date), t);
