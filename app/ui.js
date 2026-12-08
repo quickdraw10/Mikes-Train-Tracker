@@ -104,20 +104,44 @@ export function textOn(hex) {
 }
 export const linePill = (name, color) => `<span class="lpill" style="background:${esc(color)};color:${textOn(color)}">${esc(name)}</span>`;
 
+// Landscape: a main-line station board, one amber panel per train (as on the concourse screens):
+// time and platform, destination, status, calling points with booked times, operator.
+export function stationBoardHTML(b, type) {
+  if (!b || b.error || !b.services || !b.services.length) return '';
+  const cards = b.services.map((s) => {
+    const status = s.timetable ? 'Booked time only' : s.cancelled ? 'Cancelled' : s.departed ? 'Departed' : s.expected === 'On time' ? 'On time'
+      : s.expected === 'Delayed' ? 'Delayed' : s.expected ? 'Expected ' + s.expected : 'No live time';
+    const calls = (s.calls || []).filter((c) => c.name);
+    const list = calls.map((c, i) => `<li class="${c.cancelled ? 'sb-canc' : ''}">${i && i === calls.length - 1 ? '&amp; ' : ''}${esc(c.name)}${c.time ? ` (${esc(c.time)})` : ''}${c.cancelled ? ' cancelled' : ''}</li>`).join('');
+    const op = [s.toc, s.length ? s.length + ' coaches' : null].filter(Boolean).join(' · ');
+    return `<button class="sb-card${s.cancelled ? ' sb-cancelled' : ''}${s.timetable ? ' sb-tt' : ''}" data-act="svc" data-arg="${esc(s.id)}">
+      <span class="sb-top"><span>${esc(s.booked || '')}</span><span>Platform ${esc(s.platform || '-')}</span></span>
+      <span class="sb-dest">${type === 'arr' ? 'From ' : ''}${esc(s.place || '')}</span>
+      <span class="sb-status${!s.timetable && !s.cancelled && s.delay > 0 ? ' sb-late' : ''}">${esc(status)}</span>
+      ${type === 'dep' ? (calls.length ? `<span class="sb-callhead">Calling at:</span><ol class="sb-calls">${list}</ol>` : `<span class="sb-callhead">${s.next ? 'Next stop: ' + esc(s.next) : ''}</span>`) : ''}
+      <span class="sb-op">${esc(op)}</span>
+    </button>`;
+  }).join('');
+  return `<div class="station-board" aria-label="Station board"><div class="sb-title"><span>${esc(b.name || '')}</span><span>${type === 'arr' ? 'Arrivals' : 'Departures'}</span><span class="sb-clock" data-clock></span></div><div class="sb-cards">${cards}</div></div>`;
+}
+
 export function boardHTML(b, type) {
   if (!b) return `<div class="empty">Loading…</div>`;
   if (b.error) return `<div class="empty">${esc(b.error)}</div>`;
   if (!b.services.length) return `<div class="empty">${b.predictions ? 'No trains predicted right now.' : `No ${type === 'arr' ? 'arrivals' : 'departures'} in the next couple of hours.`}</div>`;
+  let ttShown = false;
   const rows = b.services.map((s) => {
-    const bd = s.expected === 'Delayed' && !s.cancelled ? 'mid' : bandOf(s.delay, s.cancelled);
-    const exp = s.cancelled ? 'Canc' : s.expected === 'On time' ? 'On time' : s.expected || '–';
+    const bd = s.timetable ? 'none' : s.expected === 'Delayed' && !s.cancelled ? 'mid' : bandOf(s.delay, s.cancelled);
+    const exp = s.timetable ? 'Booked' : s.cancelled ? 'Canc' : s.expected === 'On time' ? 'On time' : s.expected || '–';
+    // where the live board ends and the timetable takes over, say so once
+    const divider = s.timetable && !ttShown ? (ttShown = true, `<div class="tt-divider">Further ahead: timetabled times only. Live times appear nearer the time.</div>`) : '';
     const info = [
       s.next && !s.cancelled ? `<small class="bnext">${esc(s.nextLabel || 'Next stop')}: ${esc(s.next)}</small>` : '',
       s.lineColor ? `<small class="lline">${linePill(s.lineName || String(s.toc || '').split(' · ')[0], s.lineColor)}${s.platform ? ' Platform ' + esc(s.platform) : ''}</small>` :
       s.toc || s.passenger === false ? `<small>${opBadge(s.toc, s.tocCode)}${esc([s.passenger === false ? 'Not in passenger service' : null, s.toc].filter(Boolean).join(' · '))}</small>` : '',
       s.length || s.firstClass ? `<small>${esc([s.length ? s.length + ' coaches' : null, s.firstClass].filter(Boolean).join(' · '))}</small>` : '',
     ].join('');
-    return `<button class="brow${s.passenger === false ? ' nonpass' : ''}${s.lineColor ? ' lrow' : ''}"${s.lineColor ? ` style="--lc:${esc(s.lineColor)}"` : ''} data-act="svc" data-arg="${esc(s.id)}" aria-label="${esc((s.headcode ? s.headcode + ' ' : '') + s.place)}, details">
+    return `${divider}<button class="brow${s.passenger === false ? ' nonpass' : ''}${s.timetable ? ' ttrow' : ''}${s.lineColor ? ' lrow' : ''}"${s.lineColor ? ` style="--lc:${esc(s.lineColor)}"` : ''} data-act="svc" data-arg="${esc(s.id)}" aria-label="${esc((s.headcode ? s.headcode + ' ' : '') + s.place)}, details">
       <span class="btime">${esc(s.booked)}</span>
       <span class="bexp c-${bd}">${esc(s.departed ? 'Dep ' + (s.expected === 'On time' ? s.booked : s.expected) : exp)}</span>
       <span class="bplace"><b>${s.headcode ? `<span class="hcode">${esc(s.headcode)}</span>` : ''}${esc(s.place)}</b>${info}</span>
@@ -126,8 +150,8 @@ export function boardHTML(b, type) {
     </button>`;
   }).join('');
   const msgs = (b.messages || []).map((m) => `<p class="bmsg">${esc(m)}</p>`).join('');
-  const credit = b.mode === 'live' ? `<p class="credit">${esc(b.credit || 'Departure and arrival information: National Rail')}</p>` : '';
-  return `${msgs}<div class="bhead"><span>Due</span><span>Exp</span><span>${type === 'arr' ? 'From' : 'To'}</span><span>Plat</span></div>${rows}${credit}`;
+  const credit = b.mode === 'live' ? `<p class="credit">${esc(b.credit || 'Departure and arrival information: National Rail')}${b.timetableFrom ? ' · Further ahead: Network Rail timetable' : ''}</p>` : '';
+  return `${msgs}<div class="board-list"><div class="bhead"><span>Due</span><span>Exp</span><span>${type === 'arr' ? 'From' : 'To'}</span><span>Plat</span></div>${rows}</div>${stationBoardHTML(b, type)}${credit}`;
 }
 
 // ---- swipe a sheet down to close it (the grab handle at the top) ----
@@ -171,3 +195,11 @@ export function boardHTML(b, type) {
   $card.addEventListener('touchend', end);
   $card.addEventListener('touchcancel', end);
 }
+
+// the clock on the landscape station board (UK time, like the real boards)
+setInterval(() => {
+  const els = document.querySelectorAll('[data-clock]');
+  if (!els.length) return;
+  const t = new Date().toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+  els.forEach((e) => { e.textContent = t; });
+}, 1000);

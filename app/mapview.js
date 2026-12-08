@@ -43,29 +43,56 @@ function start() {
     maxZoom: 19, className: 'osm-dark',
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
   }).addTo(map);
+  let gl = null; // the MapLibre map, when the vector map is drawing
   try {
     if (!L.maplibreGL || !window.maplibregl) throw new Error('MapLibre not loaded');
-    L.maplibreGL({
+    const base = L.maplibreGL({
       style: 'https://tiles.openfreemap.org/styles/fiord',
       attribution: '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>'
     }).addTo(map);
+    gl = base.getMaplibreMap();
   } catch (e) { console.log('[map] vector map unavailable, using OpenStreetMap tiles:', e.message); osmFallback(); }
-  // OpenRailwayMap: every real track, with signals and electrification as mapped. Optional layer
-  map.createPane('rails').style.zIndex = 250;
-  railLayer = L.tileLayer('https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png', {
-    subdomains: 'abc', maxZoom: 19, pane: 'rails', className: 'rail-tiles',
-    attribution: 'Tracks: <a href="https://www.openrailwaymap.org/">OpenRailwayMap</a> (CC-BY-SA)'
-  });
+
+  // Tracks: real railway lines from the map's own OpenStreetMap data, as one thin gold line.
+  // Main lines from zoom 8 (simplified by the map data), every track from zoom 13 (as mapped).
+  // Without the vector map, OpenRailwayMap's tiles instead.
+  const RAIL_LAYER = {
+    id: 'mtt-rail', type: 'line', source: 'openmaptiles', 'source-layer': 'transportation',
+    filter: ['all', ['==', ['get', 'class'], 'rail'], ['!', ['has', 'service']]],
+    layout: { 'line-cap': 'round', 'line-join': 'round', visibility: 'none' },
+    paint: { 'line-color': '#E3B53A', 'line-opacity': ['interpolate', ['linear'], ['zoom'], 8, 0.5, 13, 0.6], 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.8, 12, 1.3, 16, 2] }
+  };
   let railsOn = false;
   try { railsOn = localStorage.getItem('mtt-rails') === '1'; } catch { /* private browsing */ }
   const railBtn = document.getElementById('rails');
+  const showGlRails = () => {
+    if (!gl) return false;
+    if (!glStyleReady) return false; // added once the map's style has loaded
+    if (!gl.getLayer('mtt-rail')) {
+      const firstLabel = (gl.getStyle().layers || []).find((l) => l.type === 'symbol');
+      gl.addLayer(RAIL_LAYER, firstLabel ? firstLabel.id : undefined); // under place names
+    }
+    gl.setLayoutProperty('mtt-rail', 'visibility', railsOn ? 'visible' : 'none');
+    return true;
+  };
+  let glStyleReady = false;
+  if (gl) gl.on('style.load', () => { glStyleReady = true; showGlRails(); });
+  if (!gl) {
+    map.createPane('rails').style.zIndex = 250;
+    railLayer = L.tileLayer('https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png', {
+      subdomains: 'abc', maxZoom: 19, pane: 'rails', className: 'rail-tiles',
+      attribution: 'Tracks: <a href="https://www.openrailwaymap.org/">OpenRailwayMap</a> (CC-BY-SA)'
+    });
+  }
   const setRails = (on) => {
-    if (on) railLayer.addTo(map); else railLayer.remove();
+    railsOn = on;
+    if (gl) showGlRails();
+    else if (on) railLayer.addTo(map); else railLayer.remove();
     railBtn.setAttribute('aria-pressed', String(on));
     try { localStorage.setItem('mtt-rails', on ? '1' : '0'); } catch { /* fine */ }
   };
   setRails(railsOn);
-  railBtn.addEventListener('click', () => setRails(railBtn.getAttribute('aria-pressed') !== 'true'));
+  railBtn.addEventListener('click', () => setRails(!railsOn));
   map.createPane('lulines').style.zIndex = 390; // Tube lines sit under the stops and trains
   luLineLayer = L.layerGroup().addTo(map);
   stationLayer = L.layerGroup().addTo(map);
@@ -417,6 +444,8 @@ export const isLu = (t) => !!t && (t.country === 'tfl' || /^tflp?:/.test(t.id ||
 const isLuStation = (crs) => (BY_CRS.get(crs) || {}).country === 'tfl';
 
 export function boardTrain(row, crs, type, back) {
+  // a row from the timetable (beyond the live board) opens the train's timetable page
+  if (row.timetable) return { id: row.id, code: row.headcode || '', delay: null, cancelled: false, toc: row.toc, dest: type === 'dep' ? row.place : null, origin: type === 'arr' ? row.place : null, back: back || null };
   return { id: null, code: row.headcode || '', delay: row.delay, cancelled: row.cancelled, toc: row.toc,
     dest: type === 'dep' ? row.place : null, origin: type === 'arr' ? row.place : null,
     boardRef: { crs, type, id: row.id }, back: back || null, line: row.line || null, color: row.lineColor || null };

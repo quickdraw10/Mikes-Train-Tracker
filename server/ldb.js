@@ -44,10 +44,17 @@ export function normalise(data, type) {
         platform: s.platform || null,
         toc: s.operator || null, tocCode: s.operatorCode || null,
         reason: s.cancelReason || s.delayReason || null,
-        next: type === 'dep' ? nextCall((s.subsequentCallingPoints || []).flatMap((g) => g.callingPoint || [])) : null
+        next: type === 'dep' ? nextCall((s.subsequentCallingPoints || []).flatMap((g) => g.callingPoint || [])) : null,
+        calls: type === 'dep' ? (s.subsequentCallingPoints || []).flatMap((g) => g.callingPoint || []).filter((c) => c.locationName).map((c) => ({ name: c.locationName, time: c.st || null, cancelled: c.et === 'Cancelled' || Boolean(c.isCancelled) })) : null
       };
     });
-  return { mode: 'live', crs: data.crs, name: data.locationName, type, services, messages: (data.nrccMessages || []).map((m) => (m.Value || m.value || '').replace(/<[^>]+>/g, '')).filter(Boolean) };
+  return { mode: 'live', crs: data.crs, name: data.locationName, type, window: 120, full: (data.trainServices || []).length >= 150, services, messages: (data.nrccMessages || []).map((m) => (m.Value || m.value || '').replace(/<[^>]+>/g, '')).filter(Boolean) };
+}
+
+// Where the train calls after here, with booked times, for the station-style board
+function callsOf(list) {
+  return (Array.isArray(list) ? list : []).filter((l) => !l.isPass && !l.isOperational && l.locationName)
+    .map((l) => ({ name: l.locationName, time: hm(l.sta || l.std || l.st), cancelled: Boolean(l.isCancelled) || l.et === 'Cancelled' }));
 }
 
 // The next place the train calls at (not passing points or cancelled stops)
@@ -72,10 +79,12 @@ export function normaliseStaff(data) {
       toc: s.operator || null, tocCode: s.operatorCode || null, passenger: s.isPassengerService !== false,
       reason: textOf(s.cancelReason, 'canc') || textOf(s.delayReason, 'late') || null,
       length: Number(s.length) || null, firstClass: firstClassOf(s),
-      next: nextCall(s.subsequentLocations)
+      next: nextCall(s.subsequentLocations),
+      uid: s.uid || null, calls: callsOf(s.subsequentLocations)
     };
   });
-  return { mode: 'live', source: 'staff', crs: data.crs, name: data.locationName, type: 'dep', services, messages: [] };
+  return { mode: 'live', source: 'staff', crs: data.crs, name: data.locationName, type: 'dep', services, messages: [],
+    window: data._window || 110, full: (data.trainServices || []).length >= (data._rows || 150) };
 }
 
 
@@ -92,8 +101,8 @@ export async function getBoard(crs, type = 'dep') {
   const hit = cache.get(ck);
   if (hit && Date.now() - hit.at < 30000) return hit.data;
   const url = type === 'arr'
-    ? `${ARR_BASE}/GetArrBoardWithDetails/${encodeURIComponent(crs)}?numRows=15`
-    : `${DEP_BASE}/GetDepartureBoard/${encodeURIComponent(crs)}?numRows=15`;
+    ? `${ARR_BASE}/GetArrBoardWithDetails/${encodeURIComponent(crs)}?numRows=150&timeWindow=120`
+    : `${DEP_BASE}/GetDepartureBoard/${encodeURIComponent(crs)}?numRows=150&timeWindow=120`;
   const res = await fetch(url, { headers: { 'x-apikey': key }, signal: AbortSignal.timeout(10000) });
   if (!res.ok) return { error: `National Rail returned ${res.status}. Check the key is subscribed to the right product.` };
   const data = normalise(await res.json(), type);
@@ -122,7 +131,7 @@ export async function serviceDetail(crs, type, id, station) {
   if (type === 'arr') {
     const key = process.env.LDB_ARR_KEY || process.env.LDB_KEY;
     if (!key) return { error: 'No arrivals key set' };
-    const res = await fetch(`${ARR_BASE}/GetArrBoardWithDetails/${encodeURIComponent(crs)}?numRows=15`, { headers: { 'x-apikey': key }, signal: AbortSignal.timeout(10000) });
+    const res = await fetch(`${ARR_BASE}/GetArrBoardWithDetails/${encodeURIComponent(crs)}?numRows=150&timeWindow=120`, { headers: { 'x-apikey': key }, signal: AbortSignal.timeout(10000) });
     if (!res.ok) return { error: `National Rail returned ${res.status}` };
     const data = await res.json();
     const svc = (data.trainServices || []).find((x) => x.serviceID === id);

@@ -26,6 +26,7 @@ import { createTimetable, loadTimetable } from './timetable.js';
 import { downloadSmart, buildStationPanel, smartDebug, smartFind } from './panelbuild.js';
 import { createDecoder } from './decode.js';
 import { getBoard, serviceDetail } from './ldb.js';
+import { extendBoard } from './ttboard.js';
 import { createTfl, loadTflStations, pollTfl, pollTflStatus, tflTrainsIn, tflBoard, tflTrain, trackernetAuth, loadTflShapes } from './tfl.js';
 import { trainsOnLine, lineDebug, lineCheck } from './linepos.js';
 import { findTrains, scheduleOnly } from './findtrain.js';
@@ -184,7 +185,7 @@ if (live) {
   national = {
     trains: (box, max) => trainsIn(nat, box, Date.now(), max),
     moves: (lat, lon, r) => movesNear(nat, lat, lon, r),
-    board: (crs, type) => getBoard(crs, type),
+    board: async (crs, type) => extendBoard(await getBoard(crs, type), tt, crs, type),
     service: async (crs, type, id) => {
       const st = BY_CRS.get(crs) || { name: crs, crs };
       const d = await serviceDetail(crs, type, id, st);

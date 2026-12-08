@@ -683,3 +683,37 @@ button.dl-row.link { cursor: pointer; }
 .find-day button { display: flex; flex-direction: column; align-items: center; line-height: 1.15; }
 .find-day .day-date { font-size: 0.72em; opacity: 0.75; font-weight: 500; margin-top: 2px; }
 .day-hint b { color: var(--trim); }
+
+/* ---- Boards: timetable rows beyond the live board ---- */
+.tt-divider { margin: 10px 0 4px; padding: 8px 12px; border-radius: 10px; font-size: 0.82rem; color: var(--text2); background: rgba(255,255,255,0.04); border: 1px dashed rgba(255,255,255,0.12); }
+.brow.ttrow .btime, .brow.ttrow .bplace b { opacity: 0.75; }
+.brow.ttrow .bexp { font-size: 0.72rem; letter-spacing: 0.02em; }
+
+/* ---- Landscape: main-line station board ---- */
+.station-board { display: none; }
+@media (orientation: landscape) and (max-height: 560px) {
+  .board-list { display: none; }
+  .station-board { display: block; background: #050505; border-radius: 12px; padding: 8px 8px 10px; margin: 0 -4px; }
+  .sb-title { display: flex; justify-content: space-between; gap: 12px; padding: 2px 6px 8px; font: 900 15px/1 'Doto', 'JetBrains Mono', monospace; color: #ffb21e; text-shadow: 0 0 6px rgba(255,170,20,0.45); letter-spacing: 0.04em; }
+  .sb-cards { display: flex; gap: 6px; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
+  .sb-card { flex: 0 0 min(260px, 42vw); scroll-snap-align: start; display: flex; flex-direction: column; align-items: stretch; text-align: left; gap: 2px;
+    height: calc(100dvh - var(--tabs-h) - 92px); min-height: 220px; padding: 8px 10px; border: 1px solid #1d1d1d; border-radius: 4px; color: #ffb21e;
+    background: radial-gradient(circle at 1px 1px, rgba(255,178,30,0.07) 1px, transparent 1.2px) 0 0 / 3px 3px, #0b0b0b;
+    font: 700 13px/1.25 'Doto', 'JetBrains Mono', monospace; text-shadow: 0 0 5px rgba(255,170,20,0.4); }
+  .sb-top { display: flex; justify-content: space-between; font-size: 15px; font-weight: 900; }
+  .sb-dest { font-size: 18px; font-weight: 900; line-height: 1.15; margin: 2px 0; }
+  .sb-status { font-size: 13px; }
+  .sb-status.sb-late, .sb-cancelled .sb-status { color: #ff8a3d; }
+  .sb-callhead { margin-top: 4px; font-size: 12px; }
+  .sb-calls { list-style: none; margin: 0; padding: 0; font-size: 12px; line-height: 1.3; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+  .sb-calls .sb-canc { text-decoration: line-through; opacity: 0.7; }
+  .sb-op { margin-top: auto; padding-top: 6px; border-top: 1px solid #1c1c1c; font-size: 13px; font-weight: 900; }
+  .sb-tt { opacity: 0.72; }
+  /* give the board the screen: app title hidden, station heading tucked in */
+  body:has(#boardsview:not([hidden]) .station-board) header.brand { display: none; }
+  #boardsview:has(.station-board) .head { padding-top: 6px; padding-bottom: 4px; }
+  #boardsview:has(.station-board) .head h1 { font-size: 1.15rem; display: inline; margin-right: 10px; }
+  #boardsview:has(.station-board) .head .back, #boardsview:has(.station-board) .head .sub { display: inline-flex; margin-right: 10px; }
+  #boardsview:has(.station-board) .segctl { margin-bottom: 6px; }
+  #boardsview:has(.station-board) .segctl button { padding-top: 6px; padding-bottom: 6px; }
+}

@@ -10,8 +10,12 @@
 // Field names are read defensively because this API isn't documented here:
 // /api/staff-debug/:crs shows the raw reply so the parsing can be checked.
 
+import { msOfBoardTime } from './ttboard.js';
+
 const BASE = process.env.LDB_STAFF_BASE || 'https://api1.raildata.org.uk/1010-live-departure-board---staff-version1_0/LDBSVWS/api/20220120';
 const cache = new Map();
+export const STAFF_ROWS = 150;
+let staffWindow = 250; // falls back to 120 if National Rail won't give more
 
 export const staffEnabled = () => Boolean(process.env.LDB_STAFF_KEY);
 
@@ -40,11 +44,18 @@ export async function staffBoard(crs, { now = Date.now(), raw = false } = {}) {
   const hit = cache.get(ck);
   if (!raw && hit && now - hit.at < 45000) return hit.data;
   // Start a little in the past so late-running trains due earlier are included
-  const url = `${BASE}/GetDepBoardWithDetails/${encodeURIComponent(crs)}/${staffTime(now - 10 * 60000)}?numRows=60&timeWindow=120`;
-  const res = await fetch(url, { headers: { 'x-apikey': key }, signal: AbortSignal.timeout(10000) });
+  // Up to 150 trains over four hours if National Rail allows it, else two (its public limit)
+  const ask = (win) => fetch(`${BASE}/GetDepBoardWithDetails/${encodeURIComponent(crs)}/${staffTime(now - 10 * 60000)}?numRows=${STAFF_ROWS}&timeWindow=${win}`, { headers: { 'x-apikey': key }, signal: AbortSignal.timeout(12000) });
+  let win = staffWindow;
+  let res = await ask(win);
+  if (!res.ok && win > 120) { const r2 = await ask(120); if (r2.ok) { staffWindow = 120; win = 120; res = r2; } }
   const text = await res.text();
   if (!res.ok) return { error: `National Rail (staff) returned ${res.status}`, body: text.slice(0, 500) };
   const data = JSON.parse(text);
+  // minutes ahead of now it covers: only count the longer window if a train beyond two hours came back
+  const furthest = Math.max(0, ...(data.trainServices || []).map((t) => (msOfBoardTime(hm(t.std), now) || now) - now));
+  data._window = win > 120 && furthest > 125 * 60000 ? win - 10 : 110;
+  data._rows = STAFF_ROWS;
   if (raw) return data;
   cache.set(ck, { at: now, data });
   if (cache.size > 300) cache.delete(cache.keys().next().value);
