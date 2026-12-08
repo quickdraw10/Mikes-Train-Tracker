@@ -8,6 +8,7 @@
 //
 // With NR_USER and NR_PASS set it runs live; without them it runs on demo trains.
 
+import zlib from 'node:zlib';
 import './env.js';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -562,12 +563,28 @@ const server = http.createServer((req, res) => {
   if (!p) p = 'index.html';
   const file = path.join(APP_DIR, p);
   if (!file.startsWith(APP_DIR)) { res.writeHead(403); return res.end(); }
-  fs.readFile(file, (err, buf) => {
-    if (err) { res.writeHead(404); return res.end('Not found'); }
-    // no-cache: phones check for a newer version each time, so updates show straight away
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-    res.end(buf);
+  fs.stat(file, (serr, st) => {
+    if (serr || !st.isFile()) { res.writeHead(404); return res.end('Not found'); }
+    // no-cache + a version tag: phones check for a newer version each time (updates show straight
+    // away) but only download a file again when it has changed
+    const etag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
+    const head = { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: etag, Vary: 'Accept-Encoding' };
+    if (req.headers['if-none-match'] === etag) { res.writeHead(304, head); return res.end(); }
+    fs.readFile(file, (err, buf) => {
+      if (err) { res.writeHead(404); return res.end('Not found'); }
+      // text files go compressed (the railway lines file is about a quarter the size)
+      if (/\.(js|css|html|json|svg|webmanifest)$/.test(file) && /\bgzip\b/.test(req.headers['accept-encoding'] || '') && buf.length > 1024) {
+        const key = file + etag;
+        let gz = gzCache.get(key);
+        if (!gz) { gz = zlib.gzipSync(buf); gzCache.set(key, gz); if (gzCache.size > 200) gzCache.delete(gzCache.keys().next().value); }
+        res.writeHead(200, { ...head, 'Content-Encoding': 'gzip' });
+        return res.end(gz);
+      }
+      res.writeHead(200, head);
+      res.end(buf);
+    });
   });
 });
 
+const gzCache = new Map();
 server.listen(PORT, () => console.log(`Train tracker on http://localhost:${PORT} (${raw.mode} mode)`));

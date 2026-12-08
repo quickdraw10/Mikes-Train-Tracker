@@ -47,36 +47,47 @@ function start() {
   try {
     if (!L.maplibreGL || !window.maplibregl) throw new Error('MapLibre not loaded');
     const base = L.maplibreGL({
-      style: 'https://tiles.openfreemap.org/styles/fiord',
-      attribution: '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>'
+      style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#102347' } }] }, // navy until the map arrives
+      attributionControl: false, // credits are set on the map below (the bridge would blank them)
     }).addTo(map);
     gl = base.getMaplibreMap();
+    window.mttMap = gl; // for checking from the browser console
+    map.attributionControl.addAttribution('<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>, <a href="https://www.naturalearthdata.com/" target="_blank">Natural Earth</a>');
+    // the map's own colours darkened towards navy (rather than dimming the whole picture, which
+    // would dim the gold tracks too)
+    gl.setStyle('https://tiles.openfreemap.org/styles/fiord', { diff: false, transformStyle: (prev, next) => darkenStyle(next, 0.62) });
   } catch (e) { console.log('[map] vector map unavailable, using OpenStreetMap tiles:', e.message); osmFallback(); }
 
-  // Tracks: real railway lines from the map's own OpenStreetMap data, as one thin gold line.
-  // Main lines from zoom 8 (simplified by the map data), every track from zoom 13 (as mapped).
+  // Tracks, one gold line per route, from real mapped railways:
+  //  - zoomed out (below zoom 8): Natural Earth's railway map (public domain), simplified for this scale
+  //  - zoom 8 and in: the map's own OpenStreetMap railways (main lines simplified to zoom 12, every
+  //    track from zoom 13)
   // Without the vector map, OpenRailwayMap's tiles instead.
-  const RAIL_LAYER = {
-    id: 'mtt-rail', type: 'line', source: 'openmaptiles', 'source-layer': 'transportation',
-    filter: ['all', ['==', ['get', 'class'], 'rail'], ['!', ['has', 'service']]],
-    layout: { 'line-cap': 'round', 'line-join': 'round', visibility: 'none' },
-    paint: { 'line-color': '#E3B53A', 'line-opacity': ['interpolate', ['linear'], ['zoom'], 8, 0.5, 13, 0.6], 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.8, 12, 1.3, 16, 2] }
-  };
+  const GOLD = '#E3B53A';
+  const RAIL_LAYERS = [
+    { id: 'mtt-rail-lo', type: 'line', source: 'mtt-ne-rail', maxzoom: 8.5,
+      layout: { 'line-cap': 'round', 'line-join': 'round', visibility: 'none' },
+      paint: { 'line-color': GOLD, 'line-opacity': ['interpolate', ['linear'], ['zoom'], 3, 0.6, 7.5, 0.8, 8.5, 0], 'line-width': ['interpolate', ['linear'], ['zoom'], 3, 1, 5, 1.6, 8, 2.2] } },
+    { id: 'mtt-rail', type: 'line', source: 'openmaptiles', 'source-layer': 'transportation', minzoom: 7.5,
+      filter: ['all', ['==', ['get', 'class'], 'rail'], ['!', ['has', 'service']]],
+      layout: { 'line-cap': 'round', 'line-join': 'round', visibility: 'none' },
+      paint: { 'line-color': GOLD, 'line-opacity': ['interpolate', ['linear'], ['zoom'], 7.5, 0, 8.5, 0.8], 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 2.2, 11, 2.6, 14, 3, 17, 4] } }
+  ];
   let railsOn = false;
   try { railsOn = localStorage.getItem('mtt-rails') === '1'; } catch { /* private browsing */ }
   const railBtn = document.getElementById('rails');
   const showGlRails = () => {
     if (!gl) return false;
     if (!glStyleReady) return false; // added once the map's style has loaded
-    if (!gl.getLayer('mtt-rail')) {
-      const firstLabel = (gl.getStyle().layers || []).find((l) => l.type === 'symbol');
-      gl.addLayer(RAIL_LAYER, firstLabel ? firstLabel.id : undefined); // under place names
-    }
-    gl.setLayoutProperty('mtt-rail', 'visibility', railsOn ? 'visible' : 'none');
+    if (!gl.getSource('mtt-ne-rail')) gl.addSource('mtt-ne-rail', { type: 'geojson', data: 'rail-lines.json' });
+    const firstLabel = (gl.getStyle().layers || []).find((l) => l.type === 'symbol');
+    for (const layer of RAIL_LAYERS) if (!gl.getLayer(layer.id)) gl.addLayer(layer, firstLabel ? firstLabel.id : undefined); // under place names
+    for (const layer of RAIL_LAYERS) gl.setLayoutProperty(layer.id, 'visibility', railsOn ? 'visible' : 'none');
     return true;
   };
   let glStyleReady = false;
-  if (gl) gl.on('style.load', () => { glStyleReady = true; showGlRails(); });
+  // the real map (not the navy placeholder) has loaded: its OpenStreetMap source is there
+  if (gl) gl.on('style.load', () => { if (!gl.getSource('openmaptiles')) return; glStyleReady = true; showGlRails(); });
   if (!gl) {
     map.createPane('rails').style.zIndex = 250;
     railLayer = L.tileLayer('https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png', {
@@ -442,6 +453,31 @@ document.getElementById('sel-bar').addEventListener('click', (e) => {
 // Is this an Underground/DLR/tram train or stop? Those get the LU colours.
 export const isLu = (t) => !!t && (t.country === 'tfl' || /^tflp?:/.test(t.id || '') || /^tflp?:/.test((t.boardRef && t.boardRef.id) || ''));
 const isLuStation = (crs) => (BY_CRS.get(crs) || {}).country === 'tfl';
+
+// Scale every colour in a MapLibre style by f (0..1): darker land, water and roads, same layout
+const colourCtx = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
+function darkenColour(str, f) {
+  if (!colourCtx) return str;
+  colourCtx.fillStyle = '#000'; colourCtx.fillStyle = str;
+  const v = colourCtx.fillStyle; // '#rrggbb' or 'rgba(r, g, b, a)'
+  let r, g, b, a = 1;
+  if (v[0] === '#') { r = parseInt(v.slice(1, 3), 16); g = parseInt(v.slice(3, 5), 16); b = parseInt(v.slice(5, 7), 16); }
+  else { const m = v.match(/[\d.]+/g); if (!m) return str; [r, g, b] = m.map(Number); a = m[3] != null ? Number(m[3]) : 1; }
+  return `rgba(${Math.round(r * f)},${Math.round(g * f)},${Math.round(b * f)},${a})`;
+}
+function darkenValue(v, f, isColour) {
+  if (typeof v === 'string') return isColour && /^(#|rgb|hsl)/i.test(v.trim()) ? darkenColour(v, f) : v;
+  if (Array.isArray(v)) return v.map((x) => darkenValue(x, f, isColour));
+  if (v && typeof v === 'object' && Array.isArray(v.stops)) return { ...v, stops: v.stops.map(([z, c]) => [z, darkenValue(c, f, isColour)]) };
+  return v;
+}
+export function darkenStyle(style, f) {
+  for (const layer of style.layers || []) {
+    if (!layer.paint || layer.type === 'symbol') continue; // place names stay readable
+    for (const k of Object.keys(layer.paint)) if (/-color$/.test(k)) layer.paint[k] = darkenValue(layer.paint[k], f, true);
+  }
+  return style;
+}
 
 export function boardTrain(row, crs, type, back) {
   // a row from the timetable (beyond the live board) opens the train's timetable page

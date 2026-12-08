@@ -200,7 +200,7 @@ body[data-tab="map"] { overflow: hidden; }
 /* OpenStreetMap tiles turned into a dark map, then let the navy show through */
 /* OpenFreeMap 'Fiord' (slate blue), dimmed over Vouch navy so the map reads deep navy */
 #map.leaflet-container { background: var(--navy); }
-.leaflet-gl-layer { filter: brightness(0.62) saturate(1.15); opacity: 0.92; }
+.leaflet-gl-layer { opacity: 0.94; } /* colours darkened in the style itself (mapview.js darkenStyle) */
 /* fallback: OpenStreetMap's own map, inverted and darkened */
 .osm-dark { filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.92) saturate(0.55); opacity: 0.78; }
 /* OpenRailwayMap's tracks: kept quiet so the trains stay the brightest thing on the map */
