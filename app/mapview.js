@@ -60,18 +60,21 @@ function start() {
 
   // Tracks, one gold line per route, from real mapped railways:
   //  - zoomed out (below zoom 8): Natural Earth's railway map (public domain), simplified for this scale
+  //    (zoom here is MapLibre's; the app's Leaflet zoom is one higher)
   //  - zoom 8 and in: the map's own OpenStreetMap railways (main lines simplified to zoom 12, every
   //    track from zoom 13)
   // Without the vector map, OpenRailwayMap's tiles instead.
   const GOLD = '#E3B53A';
   const RAIL_LAYERS = [
-    { id: 'mtt-rail-lo', type: 'line', source: 'mtt-ne-rail', maxzoom: 8.5,
+    // A clean hand-over at zoom 8, no crossfade: the two maps' lines don't sit in exactly the same place,
+    // so showing both (Leaflet's zoom 9 is MapLibre's 8, right in the old fade) drew doubled 'ghost' lines.
+    { id: 'mtt-rail-lo', type: 'line', source: 'mtt-ne-rail', maxzoom: 8,
       layout: { 'line-cap': 'round', 'line-join': 'round', visibility: 'none' },
-      paint: { 'line-color': GOLD, 'line-opacity': ['interpolate', ['linear'], ['zoom'], 3, 0.6, 7.5, 0.8, 8.5, 0], 'line-width': ['interpolate', ['linear'], ['zoom'], 3, 1, 5, 1.6, 8, 2.2] } },
-    { id: 'mtt-rail', type: 'line', source: 'openmaptiles', 'source-layer': 'transportation', minzoom: 7.5,
+      paint: { 'line-color': GOLD, 'line-opacity': ['interpolate', ['linear'], ['zoom'], 3, 0.6, 7, 0.8], 'line-width': ['interpolate', ['linear'], ['zoom'], 3, 1, 5, 1.6, 8, 2.2] } },
+    { id: 'mtt-rail', type: 'line', source: 'openmaptiles', 'source-layer': 'transportation', minzoom: 8,
       filter: ['all', ['==', ['get', 'class'], 'rail'], ['!', ['has', 'service']]],
       layout: { 'line-cap': 'round', 'line-join': 'round', visibility: 'none' },
-      paint: { 'line-color': GOLD, 'line-opacity': ['interpolate', ['linear'], ['zoom'], 7.5, 0, 8.5, 0.8], 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 2.2, 11, 2.6, 14, 3, 17, 4] } }
+      paint: { 'line-color': GOLD, 'line-opacity': 0.8, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 2.2, 11, 2.6, 14, 3, 17, 4] } }
   ];
   let railsOn = false;
   try { railsOn = localStorage.getItem('mtt-rails') === '1'; } catch { /* private browsing */ }
