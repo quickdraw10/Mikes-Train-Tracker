@@ -1,6 +1,6 @@
 // Netherlands (NS): stations, positions, boards and train pages, from samples shaped like NS's replies
 import assert from 'node:assert/strict';
-import { createNl, setNlStations, applyVehicles, dutchTrainsIn, boardFromNs, detailFromNs, shape } from './nl.js';
+import { createNl, setNlStations, applyVehicles, dutchTrainsIn, boardFromNs, detailFromNs, shape, nlNotice } from './nl.js';
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log('  ✓', name); };
@@ -51,7 +51,7 @@ test('departure board: Dutch time, platform, "On time" only with a live time, la
   assert.deepEqual([n.expected, n.noLive, n.delay], [null, true, null]);
   assert.deepEqual([c.expected, c.cancelled, c.reason], ['Cancelled', true, 'Rijdt niet']);
   assert.deepEqual(a.calls.map((x) => x.name), ['Driebergen-Zeist', 'Nijmegen']);
-  assert.deepEqual(b.messages, ['Werkzaamheden tussen Utrecht en Arnhem']);
+  assert.deepEqual(b.messages, ['Werkzaamheden tussen Utrecht en Arnhem.']);
   assert.equal(b.timeNote, 'Dutch time');
 });
 
@@ -81,6 +81,12 @@ test('train page: stops reached show what happened, stops ahead show NS\'s forec
 test('probe shapes never carry more than a trimmed sample', () => {
   const s = shape({ a: [1, 2, 3], b: 'x'.repeat(200) });
   assert.deepEqual(s.a, { _array: 3, first: 1 }); assert.ok(s.b.length < 90);
+});
+
+test('station notices say what kind, where, what is happening, why and the extra time', () => {
+  assert.equal(nlNotice({ type: 'MAINTENANCE', title: 'Lelystad - Zwolle.', timespans: [{ situation: { label: 'No trains.' }, cause: { label: 'work on the track' }, additionalTravelTime: { label: 'Extra travel time up to 30 minutes' } }] }),
+    'Engineering works, Lelystad - Zwolle: No trains. Cause: work on the track. Extra travel time up to 30 minutes.');
+  assert.equal(nlNotice({ type: 'CALAMITY', title: 'Timetable 2027 starts on 13 December' }), 'Timetable 2027 starts on 13 December.');
 });
 
 console.log(`\n${passed} Netherlands tests passed`);

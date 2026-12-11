@@ -150,9 +150,22 @@ export function boardFromNs(nl, code, type, payload, now = Date.now(), disruptio
       departed: r.departureStatus === 'DEPARTED', noLive: !live, length: null, next: null
     };
   }).filter((s) => s.booked);
-  const messages = (disruptions || []).map((d) => d.title || (d.timespans && d.timespans[0] && d.timespans[0].situation && d.timespans[0].situation.label)).filter(Boolean).slice(0, 4);
+  const messages = (disruptions || []).filter((d) => d && d.isActive !== false).map(nlNotice).filter(Boolean).slice(0, 4);
   return { mode: 'live', source: 'ns', crs: code, name: st ? st.name : code, type, services, messages, credit: NL_CREDIT, timeNote: 'Dutch time', window: 240 };
 }
+// One line for a station notice: what kind, where, what's happening, why, how much extra time
+// ("Engineering works, Lelystad - Zwolle: no trains. Cause: work on the track. Extra travel time up to 30 minutes")
+const lbl = (x) => (x && (x.label || x.description || x.shortLabel)) || null;
+export function nlNotice(d) {
+  const ts = (d.timespans || [])[0] || {};
+  const kind = d.type === 'MAINTENANCE' ? 'Engineering works' : d.type === 'DISRUPTION' ? 'Disruption' : null;
+  const where = String(d.title || '').replace(/\.$/, '');
+  const head = [kind, where].filter(Boolean).join(', ');
+  const what = lbl(ts.situation), why = lbl(ts.cause), extra = lbl(ts.additionalTravelTime) || lbl(d.summaryAdditionalTravelTime);
+  const parts = [what ? `${head}: ${what.replace(/\.$/, '')}` : head, why ? `Cause: ${why.replace(/\.$/, '')}` : null, extra ? extra.replace(/\.$/, '') : null].filter(Boolean);
+  return parts.length ? parts.join('. ') + '.' : null;
+}
+
 export async function nlBoard(nl, code, type = 'dep') {
   const st = nl.stations.get(code);
   if (!st) return { error: 'Unknown Dutch station.' };
