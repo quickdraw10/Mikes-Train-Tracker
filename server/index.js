@@ -36,7 +36,7 @@ import { searchLocations, locationBoard } from './location.js';
 import { trainDetail } from './timetable.js';
 import { LINES, PRESETS } from '../app/lines.js';
 import { band as bandOf } from '../app/model.js';
-import { deProbe } from './de.js';
+import { deProbe, createGermany, loadGermanStations, deBoard, deTrain } from './de.js';
 import { esProbe, createSpain, loadSpain, pollSpainRt, spanishTrainsIn, esBoard, esTrain } from './es.js';
 import { nlProbe, createNl, loadNlStations, pollNlVehicles, dutchTrainsIn, nlBoard, nlTrain } from './nl.js';
 import { createFinland, loadFiStations, pollFiTrains, pollFiGps, finnishTrainsIn, fiBoard, fiTrain } from './fi.js';
@@ -63,6 +63,7 @@ let ezState = null;
 let fiState = null;
 let nlState = null;
 let esState = null;
+let deState = null;
 let natState = null; // Great Britain trains, for /api/route-trains
 let panelDebug = null;
 let smartNames = null; // SMART station names / areas / STANOX, for /api/smart-find
@@ -354,6 +355,20 @@ if (live) {
     train: (id) => (String(id).startsWith('es:') ? esTrain(es, id) : withNl.train(id)),
     service: (crs, type, id) => (String(id).startsWith('es:') ? esTrain(es, id) : withNl.service(crs, type, id))
   };
+
+  // ---- Germany: DB OpenBoards (keys DB_CLIENT_ID, DB_API_KEY). Boards only, no positions ----
+  const de = createGermany();
+  deState = de;
+  try { console.log(`[de] ${loadGermanStations(de)} stations`); } catch (e) { de.error = e.message; }
+  if (!process.env.DB_CLIENT_ID || !process.env.DB_API_KEY) { de.error = 'No DB keys yet (DB_CLIENT_ID and DB_API_KEY in Railway)'; de.stations = new Map(); }
+  const isDe = (code) => de.stations.has(code);
+  const withEs = national;
+  national = {
+    ...withEs,
+    board: (crs, type) => (isDe(crs) ? deBoard(de, crs, type) : withEs.board(crs, type)),
+    train: (id) => (String(id).startsWith('de:') ? deTrain(de, id) : withEs.train(id)),
+    service: (crs, type, id) => (String(id).startsWith('de:') ? deTrain(de, id) : withEs.service(crs, type, id))
+  };
 } else {
   const sim = createSim();
   raw = sim.raw;
@@ -439,7 +454,7 @@ const server = http.createServer((req, res) => {
   }
   if (url.pathname === '/api/stations-extra') {
     // stations outside Great Britain the app can show (Ireland so far)
-    return json(200, { stations: [...(ieState ? ieState.stations.values() : []), ...(tflState ? [...tflState.stations.values()].map(({ lines, ...s }) => ({ ...s, lines, nLines: lines.length })) : []), ...(ezState ? [...ezState.stations.values()].map(({ id, tz, ...s }) => ({ ...s, name: s.name + ' (Eurostar)' })) : []), ...(fiState ? fiState.stations.values() : []), ...(nlState ? nlState.stations.values() : []), ...(esState ? [...esState.stations.values()].map(({ sid, ...s }) => s) : [])] });
+    return json(200, { stations: [...(ieState ? ieState.stations.values() : []), ...(tflState ? [...tflState.stations.values()].map(({ lines, ...s }) => ({ ...s, lines, nLines: lines.length })) : []), ...(ezState ? [...ezState.stations.values()].map(({ id, tz, ...s }) => ({ ...s, name: s.name + ' (Eurostar)' })) : []), ...(fiState ? fiState.stations.values() : []), ...(nlState ? nlState.stations.values() : []), ...(esState ? [...esState.stations.values()].map(({ sid, ...s }) => s) : []), ...(deState ? [...deState.stations.values()].map(({ eva, ...s }) => s) : [])] });
   }
   if (url.pathname === '/api/ni-raw') {
     // Fetch Translink's open data (or its Worldline backup) as the server sees it, to
@@ -560,6 +575,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/api/ez-debug') return json(200, ezState ? { stations: ezState.stations.size, sample: [...ezState.stations.values()].slice(0, 4).map((s) => `${s.crs} ${s.name}`), trips: ezState.trips.size, timetableLoaded: ezState.loadedAt ? new Date(ezState.loadedAt).toISOString() : null, liveTrips: ezState.rt.size, alerts: ezState.alerts.length, liveAt: ezState.rtAt ? new Date(ezState.rtAt).toISOString() : null, error: ezState.error, liveError: ezState.rtError } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/nl-debug') return json(200, nlState ? { key: Boolean(process.env.NS_KEY), stations: nlState.stations.size, sample: [...nlState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), positions: nlState.vehicles.length, onMap: dutchTrainsIn(nlState, { w: 3, s: 50.5, e: 7.5, n: 54 }).length, positionsAt: nlState.vehAt ? new Date(nlState.vehAt).toISOString() : null, callsSinceStart: nlState.calls, error: nlState.error, positionsError: nlState.vehError, sampleOnMap: dutchTrainsIn(nlState, { w: 3, s: 50.5, e: 7.5, n: 54 }).slice(0, 2) } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/es-debug') return json(200, esState ? { stations: esState.stations.size, sample: [...esState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), trips: esState.trips.size, dates: esState.dates, timetableLoaded: esState.loadedAt ? new Date(esState.loadedAt).toISOString() : null, positions: esState.positions.size, delays: esState.delays.size, alerts: esState.alerts.length, liveAt: esState.rtAt ? new Date(esState.rtAt).toISOString() : null, error: esState.error, liveError: esState.rtError, memoryMB: Math.round(process.memoryUsage().rss / 1e6), sampleOnMap: spanishTrainsIn(esState, { w: -10, s: 35, e: 4.5, n: 44 }).slice(0, 2) } : { note: 'Not running (demo mode)' });
+  if (url.pathname === '/api/de-debug') return json(200, deState ? { keys: Boolean(process.env.DB_CLIENT_ID && process.env.DB_API_KEY), stations: deState.stations.size, sample: [...deState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), boardsCached: deState.boards.size, callsSinceStart: deState.calls, error: deState.error } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/de-probe') return deProbe().then((o) => json(200, o)).catch((e) => json(500, { error: e.message }));
   if (url.pathname === '/api/es-probe') return esProbe().then((o) => json(200, o)).catch((e) => json(500, { error: e.message }));
   if (url.pathname === '/api/nl-probe') return nlProbe().then((o) => json(200, o)).catch((e) => json(500, { error: e.message }));
@@ -602,7 +618,7 @@ const server = http.createServer((req, res) => {
     const type = url.searchParams.get('type') === 'arr' ? 'arr' : 'dep';
     Promise.resolve(national.board(bm[1].toUpperCase(), type))
       .then((b) => json(b.error ? (b.needsKey ? 503 : 502) : 200, b))
-      .catch((e) => json(502, { error: (fiState && fiState.stations.has(bm[1].toUpperCase()) ? 'Could not reach Fintraffic: ' : nlState && nlState.stations.has(bm[1].toUpperCase()) ? 'Could not reach NS: ' : esState && esState.stations.has(bm[1].toUpperCase()) ? 'Could not reach Renfe: ' : 'Could not reach National Rail: ') + e.message }));
+      .catch((e) => json(502, { error: (fiState && fiState.stations.has(bm[1].toUpperCase()) ? 'Could not reach Fintraffic: ' : nlState && nlState.stations.has(bm[1].toUpperCase()) ? 'Could not reach NS: ' : esState && esState.stations.has(bm[1].toUpperCase()) ? 'Could not reach Renfe: ' : deState && deState.stations.has(bm[1].toUpperCase()) ? 'Could not reach Deutsche Bahn: ' : 'Could not reach National Rail: ') + e.message }));
     return;
   }
   if (url.pathname === '/api/health') {
