@@ -36,7 +36,6 @@ import { searchLocations, locationBoard } from './location.js';
 import { trainDetail } from './timetable.js';
 import { LINES, PRESETS } from '../app/lines.js';
 import { band as bandOf } from '../app/model.js';
-import { createFrance, loadFrStations, frBoard, frTrain } from './fr.js';
 import { createFinland, loadFiStations, pollFiTrains, pollFiGps, finnishTrainsIn, fiBoard, fiTrain } from './fi.js';
 import { createEurostar, loadEurostar, pollEurostarRt, ezBoard, ezTrain } from './eurostar.js';
 import { createIrish, loadStations as loadIrishStations, pollTrains as pollIrish, irishTrainsIn, irishBoard, irishTrain } from './ie.js';
@@ -57,7 +56,6 @@ let stats = { td: 0, trust: 0, lastTd: null, lastTrust: null, started: Date.now(
 let livePanels = null; // panel layouts built from SMART (live only)
 let ieState = null;
 let tflState = null;
-let frState = null;
 let ezState = null;
 let fiState = null;
 let natState = null; // Great Britain trains, for /api/route-trains
@@ -249,21 +247,6 @@ if (live) {
     service: (crs, type, id) => (String(id).startsWith('tfl:') ? tflTrain(tfl, id) : String(id).startsWith('tflp:') ? { error: 'TfL doesn\'t give a train number for this one, so its other stops aren\'t available.' } : withIe.service(crs, type, id))
   };
 
-  // ---- France: SNCF (stations and live boards; SNCF publishes no train positions) ----
-  const fr = createFrance();
-  frState = fr;
-  const frStations = () => loadFrStations(fr).then((n) => { fr.error = null; console.log(`[fr] ${n} stations`); })
-    .catch((e) => { fr.error = e.message; setTimeout(frStations, 30 * 60000); });
-  if (process.env.SNCF_KEY) { frStations(); setInterval(frStations, 24 * 3600000); } else fr.error = 'No SNCF key yet (SNCF_KEY in Railway)';
-  const isFr = (code) => /^FR\d+$/.test(String(code));
-  const withTfl = national;
-  national = {
-    ...withTfl,
-    board: (crs, type) => (isFr(crs) ? frBoard(fr, crs, type) : withTfl.board(crs, type)),
-    train: (id) => (String(id).startsWith('fr:') ? frTrain(fr, id) : withTfl.train(id)),
-    service: (crs, type, id) => (String(id).startsWith('fr:') ? frTrain(fr, id) : withTfl.service(crs, type, id))
-  };
-
   // ---- Eurostar: its own open timetable and live feed (no train positions published) ----
   const ez = createEurostar();
   ezState = ez;
@@ -275,12 +258,12 @@ if (live) {
   ezPoll();
   setInterval(ezPoll, 60000);
   const isEz = (code) => /^EZ[A-Z0-9]+$/.test(String(code));
-  const withFr = national;
+  const withTfl = national;
   national = {
-    ...withFr,
-    board: (crs, type) => (isEz(crs) ? ezBoard(ez, crs, type) : withFr.board(crs, type)),
-    train: (id) => (String(id).startsWith('ez:') ? ezTrain(ez, id) : withFr.train(id)),
-    service: (crs, type, id) => (String(id).startsWith('ez:') ? ezTrain(ez, id) : withFr.service(crs, type, id))
+    ...withTfl,
+    board: (crs, type) => (isEz(crs) ? ezBoard(ez, crs, type) : withTfl.board(crs, type)),
+    train: (id) => (String(id).startsWith('ez:') ? ezTrain(ez, id) : withTfl.train(id)),
+    service: (crs, type, id) => (String(id).startsWith('ez:') ? ezTrain(ez, id) : withTfl.service(crs, type, id))
   };
 
   // ---- Finland: Fintraffic (digitraffic.fi). Trains on the map by their own GPS ----
@@ -396,7 +379,7 @@ const server = http.createServer((req, res) => {
   }
   if (url.pathname === '/api/stations-extra') {
     // stations outside Great Britain the app can show (Ireland so far)
-    return json(200, { stations: [...(ieState ? ieState.stations.values() : []), ...(tflState ? [...tflState.stations.values()].map(({ lines, ...s }) => ({ ...s, lines, nLines: lines.length })) : []), ...(frState ? frState.stations.values() : []), ...(ezState ? [...ezState.stations.values()].map(({ id, tz, ...s }) => ({ ...s, name: s.name + ' (Eurostar)' })) : []), ...(fiState ? fiState.stations.values() : [])] });
+    return json(200, { stations: [...(ieState ? ieState.stations.values() : []), ...(tflState ? [...tflState.stations.values()].map(({ lines, ...s }) => ({ ...s, lines, nLines: lines.length })) : []), ...(ezState ? [...ezState.stations.values()].map(({ id, tz, ...s }) => ({ ...s, name: s.name + ' (Eurostar)' })) : []), ...(fiState ? fiState.stations.values() : [])] });
   }
   if (url.pathname === '/api/ni-raw') {
     // Fetch Translink's open data (or its Worldline backup) as the server sees it, to
@@ -516,7 +499,6 @@ const server = http.createServer((req, res) => {
   }
   if (url.pathname === '/api/ez-debug') return json(200, ezState ? { stations: ezState.stations.size, sample: [...ezState.stations.values()].slice(0, 4).map((s) => `${s.crs} ${s.name}`), trips: ezState.trips.size, timetableLoaded: ezState.loadedAt ? new Date(ezState.loadedAt).toISOString() : null, liveTrips: ezState.rt.size, alerts: ezState.alerts.length, liveAt: ezState.rtAt ? new Date(ezState.rtAt).toISOString() : null, error: ezState.error, liveError: ezState.rtError } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/fi-debug') return json(200, fiState ? { stations: fiState.stations.size, sample: [...fiState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), trains: fiState.trains.size, running: [...fiState.trains.values()].filter((t) => t.sum.running).length, withGps: fiState.gps.size, gpsAt: fiState.gpsAt ? new Date(fiState.gpsAt).toISOString() : null, trainsAt: fiState.at ? new Date(fiState.at).toISOString() : null, version: fiState.version, error: fiState.error, gpsError: fiState.gpsError, sampleOnMap: finnishTrainsIn(fiState, { w: 19, s: 59, e: 32, n: 71 }).slice(0, 3) } : { note: 'Not running (demo mode)' });
-  if (url.pathname === '/api/fr-debug') return json(200, frState ? { key: Boolean(process.env.SNCF_KEY), stations: frState.stations.size, sample: [...frState.stations.values()].slice(0, 3), trainsLooked: frState.trains.size, boardsCached: frState.boards.size, callsSinceStart: frState.calls, lastBoard: frState.at ? new Date(frState.at).toISOString() : null, error: frState.error } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/ie-debug') return json(200, ieState ? { trains: ieState.trains.size, stations: ieState.stations.size, at: ieState.at ? new Date(ieState.at).toISOString() : null, error: ieState.error, feed: ieState.feed || null, sample: [...ieState.trains.values()].slice(0, 3) } : { note: 'Not running (demo mode)' });
   const tm = /^\/api\/train\/([A-Za-z0-9:% -]{4,48})$/.exec(decodeURIComponent(url.pathname));
   if (tm) {
@@ -555,7 +537,7 @@ const server = http.createServer((req, res) => {
     const type = url.searchParams.get('type') === 'arr' ? 'arr' : 'dep';
     Promise.resolve(national.board(bm[1].toUpperCase(), type))
       .then((b) => json(b.error ? (b.needsKey ? 503 : 502) : 200, b))
-      .catch((e) => json(502, { error: (/^FR\d/.test(bm[1].toUpperCase()) ? 'Could not reach SNCF: ' : fiState && fiState.stations.has(bm[1].toUpperCase()) ? 'Could not reach Fintraffic: ' : 'Could not reach National Rail: ') + e.message }));
+      .catch((e) => json(502, { error: (fiState && fiState.stations.has(bm[1].toUpperCase()) ? 'Could not reach Fintraffic: ' : 'Could not reach National Rail: ') + e.message }));
     return;
   }
   if (url.pathname === '/api/health') {
