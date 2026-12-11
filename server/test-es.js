@@ -12,13 +12,14 @@ const now = Date.parse(`${today}T11:00:00Z`);
 const minsNow = (() => { const [h, m] = new Date(now).toLocaleTimeString('en-GB', { timeZone: MAD, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).split(':'); return +h * 60 + +m; })();
 const t = (min) => { const s = (minsNow + min) * 60; return `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:00`; };
 const hm = (min) => t(min).slice(0, 5);
-// Renfe pads its fields with spaces; keep that
+// Renfe pads its fields with spaces, and its zip lists stop_times.txt before trips.txt; keep both
 const zip = zipSync({
   'stops.txt': strToU8('stop_id,stop_name,stop_lat,stop_lon,wheelchair_boarding\n18000,Madrid-Atocha Cercanías   ,40.406,-3.690,1\n17000,Madrid-Chamartín   ,40.472,-3.682,1\n10000,Aeropuerto T4,40.491,-3.593,1\n99999,Sin servicio,40.1,-3.1,1\n'),
   'routes.txt': strToU8('route_id,route_short_name,route_long_name,route_type,route_color,route_text_color\n10T0001C1  ,C1  ,Principe Pio-Aeropuerto T4  ,2,75B6E0,FFFFFF\n'),
   'calendar.txt': strToU8(`service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n1044V,1,1,1,1,1,1,1,20200101,20991231\n9044V,1,1,1,1,1,1,1,20200101,20200102\n`),
-  'trips.txt': strToU8('route_id,service_id,trip_id,trip_headsign,wheelchair_accessible,block_id,shape_id\n10T0001C1  ,1044V,1044V19799C1  ,   ,1,1,10_C1\n10T0001C1  ,1044V,1044V19801C1  ,   ,1,1,10_C1\n10T0001C1  ,9044V,9044V00001C1  ,   ,1,1,10_C1\n'),
   'stop_times.txt': strToU8(`trip_id,arrival_time,departure_time,stop_id,stop_sequence\n1044V19799C1  ,${t(-5)},${t(-5)},18000,1\n1044V19799C1  ,${t(5)},${t(6)},17000,2\n1044V19799C1  ,${t(20)},${t(20)},10000,3\n1044V19801C1  ,${t(30)},${t(30)},18000,1\n1044V19801C1  ,${t(40)},${t(41)},17000,2\n1044V19801C1  ,${t(55)},${t(55)},10000,3\n9044V00001C1  ,${t(10)},${t(10)},18000,1\n9044V00001C1  ,${t(20)},${t(20)},10000,2\n`)
+,
+  'trips.txt': strToU8('route_id,service_id,trip_id,trip_headsign,wheelchair_accessible,block_id,shape_id\n10T0001C1  ,1044V,1044V19799C1  ,   ,1,1,10_C1\n10T0001C1  ,1044V,1044V19801C1  ,   ,1,1,10_C1\n10T0001C1  ,9044V,9044V00001C1  ,   ,1,1,10_C1\n')
 });
 const srv = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'application/zip' }); res.end(Buffer.from(zip)); });
 await new Promise((r) => srv.listen(0, '127.0.0.1', r));

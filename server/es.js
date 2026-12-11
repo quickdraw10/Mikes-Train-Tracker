@@ -96,10 +96,9 @@ export function createSpain() {
 // CSV line splitter for Renfe's files (simple: no quoted commas in them; fields are space-padded)
 const cells = (line) => line.split(',').map((x) => x.trim());
 
-// Read the zip as a stream; each wanted file is handed over line by line
-async function streamZip(url, handlers) {
-  const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(300000) });
-  if (!res.ok || !res.body) throw new Error(`Renfe timetable returned ${res.status}`);
+// Read files out of a zip (already downloaded, ~16 MB) line by line, without unzipping it all at
+// once. Called once per group of files, so the order inside the zip doesn't matter.
+async function streamZip(buf, handlers) {
   const done = [];
   const unzip = new Unzip();
   unzip.register(UnzipInflate);
@@ -112,7 +111,7 @@ async function streamZip(url, handlers) {
       rest = final ? '' : lines.pop();
       for (const line of lines) {
         if (!line.trim()) continue;
-        if (!header) { header = cells(line.replace(/^﻿/, '')); continue; }
+        if (!header) { header = cells(line.replace(/^\uFEFF/, '')); continue; }
         // a quick look at the first field lets a handler skip rows it doesn't want (most stop times)
         if (h.want && !h.want(line.slice(0, line.indexOf(',')).trim())) continue;
         const c = cells(line);
@@ -126,13 +125,19 @@ async function streamZip(url, handlers) {
     }));
     file.start();
   };
-  const reader = res.body.getReader();
-  for (;;) {
-    const { value, done: end } = await reader.read();
-    if (end) { unzip.push(new Uint8Array(0), true); break; }
-    unzip.push(value);
+  // feed it in small pieces, pausing between them, so memory is tidied up as it goes
+  const STEP = 1 << 16;
+  for (let i = 0; i < buf.length; i += STEP) {
+    unzip.push(buf.subarray(i, Math.min(buf.length, i + STEP)), i + STEP >= buf.length);
+    if ((i / STEP) % 16 === 15) await new Promise((r) => setImmediate(r));
   }
   await Promise.all(done);
+}
+
+async function download(url) {
+  const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(300000) });
+  if (!res.ok) throw new Error(`Renfe timetable returned ${res.status}`);
+  return new Uint8Array(await res.arrayBuffer());
 }
 
 export async function loadSpain(es, now = Date.now()) {
@@ -141,15 +146,20 @@ export async function loadSpain(es, now = Date.now()) {
   const DOW = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
   const dowOf = (ymd) => DOW[new Date(ymd + 'T12:00:00Z').getUTCDay()];
   // the small files first (the zip lists them before stop_times), then stop times for running trips only
-  const byStopRaw = [];
-  await streamZip(ES_STATIC, {
+  const buf = await download(ES_STATIC);
+  // first the small files (stations, lines, calendar, trips), then the stop times for those trips
+  await streamZip(buf, {
     'stops.txt': (r) => { const lat = +r.stop_lat, lon = +r.stop_lon; if (r.stop_id && Number.isFinite(lat) && Number.isFinite(lon)) stops.set(r.stop_id, { name: r.stop_name, lat, lon }); },
     'routes.txt': (r) => routes.set(r.route_id, { short: r.route_short_name, long: r.route_long_name, color: r.route_color ? '#' + r.route_color : null }),
     'calendar.txt': (r) => {
       const on = dates.filter((d) => { const ymd = d.replace(/-/g, ''); return ymd >= r.start_date && ymd <= r.end_date && r[dowOf(d)] === '1'; });
       if (on.length) services.set(r.service_id, on);
     },
-    'trips.txt': (r) => { const on = services.get(r.service_id); if (on) trips.set(r.trip_id, { id: r.trip_id, route: r.route_id, on, headsign: r.trip_headsign || '', stops: [] }); },
+    'trips.txt': (r) => { const on = services.get(r.service_id); if (on) trips.set(r.trip_id, { id: r.trip_id, route: r.route_id, on, headsign: r.trip_headsign || '', stops: [] }); }
+  });
+  // calendar before trips matters too: if trips came first, read them again now the calendar is known
+  if (!trips.size && services.size) await streamZip(buf, { 'trips.txt': (r) => { const on = services.get(r.service_id); if (on) trips.set(r.trip_id, { id: r.trip_id, route: r.route_id, on, headsign: r.trip_headsign || '', stops: [] }); } });
+  await streamZip(buf, {
     'stop_times.txt': Object.assign((r) => {
       const t = trips.get(r.trip_id);
       if (!t) return;
