@@ -628,7 +628,7 @@ function trainInfoHTML(d) {
     }
     pic = `<div class="tr-wrap"><svg class="tr" viewBox="0 0 ${W} ${H}" role="img" aria-label="${n} coaches">${g}</svg></div>
       ${f ? `<div class="legend tr-legend"><span><i class="tr-k first"></i>First</span><span><i class="tr-k std"></i>Standard</span>${f.coaches.some((c) => c.loading != null) ? '<span><i class="tr-k quiet"></i>Quiet</span><span><i class="tr-k some"></i>Busy</span><span><i class="tr-k busy"></i>Very busy</span>' : ''}</div>
-      <p class="note">Coaches in the order National Rail publishes them.${f.coaches.some((c) => c.toilet && !c.toilet.working) ? ' A crossed-out WC is reported out of order.' : ''}</p>` : `<p class="note">${n} coaches. National Rail hasn't published the coach-by-coach layout for this train.</p>`}`;
+      <p class="note">Coaches in the order National Rail publishes them.${f.coaches.some((c) => c.toilet && !c.toilet.working) ? ' A crossed-out WC is reported out of order.' : ''}</p>` : `<p class="note">${n} coaches. The coach-by-coach layout isn't published for this train.</p>`}`;
   }
   if (!timed && !extras.length && !pic) return '';
   return `<section class="trinfo">${timed ? `<div class="tr-timed">${esc(timed)}</div>` : ''}${extras.length ? `<div class="tr-extras">${extras.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}${pic}</section>`;
@@ -812,7 +812,7 @@ export async function stationSheet(crs, type = 'dep', back = null) {
   const areas = loadList(AREAS_KEY);
   const saved = loadList(STATIONS_KEY);
   const html = () => `${back ? '<button class="back-link" data-act="back">‹ Back to the train</button>' : ''}
-    <div class="st-head"><div><div class="meta">${lu ? esc((/\((Underground|DLR|Tram)\)$/.exec(st.name) || [, 'Underground'])[1]) : st.country === 'ez' ? 'Eurostar' : st.country === 'fi' ? 'Finland · Fintraffic' : st.country === 'ie' ? 'Ireland · Iarnród Éireann' : esc(crs)}</div><h2 id="sheet-title">${esc(lu ? luShort(st.name) : st.name)}</h2></div></div>
+    <div class="st-head"><div><div class="meta">${lu ? esc((/\((Underground|DLR|Tram)\)$/.exec(st.name) || [, 'Underground'])[1]) : st.country === 'ez' ? 'Eurostar' : st.country === 'fi' ? 'Finland · Fintraffic' : st.country === 'nl' ? 'Netherlands · NS' : st.country === 'ie' ? 'Ireland · Iarnród Éireann' : esc(crs)}</div><h2 id="sheet-title">${esc(lu ? luShort(st.name) : st.name)}</h2></div></div>
     ${lu ? luView().tabs : `<div class="segctl" role="tablist"${!st.country ? ' style="grid-template-columns: repeat(3, minmax(0, 1fr))"' : ''}>
       <button role="tab" data-act="type" data-arg="dep" aria-selected="${current === 'dep'}">Departures</button>
       <button role="tab" data-act="type" data-arg="arr" aria-selected="${current === 'arr'}">Arrivals</button>
