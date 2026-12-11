@@ -277,7 +277,12 @@ function drawTrains(res) {
   const total = luMode && luLines.length ? list.length : res.total || 0;
   const shown = list.length < total ? `${list.length} of ${total}` : `${list.length}`;
   const late = list.filter((t) => t.band === 'mid' || t.band === 'bad').length;
-  count.innerHTML = `<span class="pill ${res.mode === 'live' ? 'live' : 'demo'}">${res.mode === 'live' ? 'Live' : 'Demo'}</span> ${luMode ? (luLines.length ? esc(luLines.map((l) => LU_LINES[l].short).join(' · ')) + ' · ' : 'Underground · ') : ''}${shown} train${total === 1 ? '' : 's'} in view${luMode ? '' : ` · <span class="c-mid">${late} late</span>`}${list.length < total ? ' · zoom in for all' : ''}<span class="chev" aria-hidden="true">▾</span>`;
+  // Network Rail's feeds stopped? Say so instead of 'Live' (British trains would be frozen where they were)
+  const quietMin = res.mode === 'live' && res.feedsAt ? Math.round(((res.serverNow || Date.now()) - res.feedsAt) / 60000) : 0;
+  const stale = quietMin >= 5;
+  const pill = stale ? `<span class="pill stale" title="No updates from Network Rail since ${hhmmLocal(res.feedsAt)}">GB data stopped ${hhmmLocal(res.feedsAt)}</span>`
+    : `<span class="pill ${res.mode === 'live' ? 'live' : 'demo'}">${res.mode === 'live' ? 'Live' : 'Demo'}</span>`;
+  count.innerHTML = `${pill} ${luMode ? (luLines.length ? esc(luLines.map((l) => LU_LINES[l].short).join(' · ')) + ' · ' : 'Underground · ') : ''}${shown} train${total === 1 ? '' : 's'} in view${luMode ? '' : ` · <span class="c-mid">${late} late</span>`}${list.length < total ? ' · zoom in for all' : ''}<span class="chev" aria-hidden="true">▾</span>`;
 }
 
 function groupByScreen(list, px) {
@@ -481,6 +486,8 @@ export function darkenStyle(style, f) {
   }
   return style;
 }
+
+const hhmmLocal = (ms) => new Date(ms).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 export function boardTrain(row, crs, type, back) {
   // a row from the timetable (beyond the live board) opens the train's timetable page

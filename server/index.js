@@ -51,6 +51,7 @@ const live = Boolean(user && pass);
 
 let raw;
 let national; // the map, station boards and area movements
+let feedCtl = null;
 let stats = { td: 0, trust: 0, lastTd: null, lastTrust: null, started: Date.now() };
 
 let livePanels = null; // panel layouts built from SMART (live only)
@@ -156,7 +157,7 @@ if (live) {
   }, 10 * 60000);
 
   const { connectFeeds } = await import('./feeds.js');
-  connectFeeds({
+  feedCtl = connectFeeds({
     user, pass,
     onMessage: (topic, batch) => {
       const now = Date.now();
@@ -361,7 +362,10 @@ const server = http.createServer((req, res) => {
     const box = { w: num('w'), s: num('s'), e: num('e'), n: num('n') };
     if (![box.w, box.s, box.e, box.n].every(Number.isFinite)) return json(400, { error: 'Need w, s, e, n' });
     const max = Math.max(1, Math.min(2500, num('max') || 600));
-    return json(200, national.trains(box, max, url.searchParams.get('only') || undefined));
+    // feedsAt: when Network Rail last sent anything, so the app can say when British data has stopped
+    const r = national.trains(box, max, url.searchParams.get('only') || undefined);
+    const feedsAt = Math.max(stats.lastTd || 0, stats.lastTrust || 0) || null;
+    return json(200, r && r.mode === 'live' ? { ...r, feedsAt, serverNow: Date.now() } : r);
   }
   if (url.pathname === '/api/delays') {
     // Average delay by operator, across every Great Britain train running now with a live report.
@@ -556,7 +560,11 @@ const server = http.createServer((req, res) => {
   }
   if (url.pathname === '/api/health') {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    return res.end(JSON.stringify({ mode: raw.mode, trains: Object.keys(raw.trains).length, berths: Object.keys(raw.berths).length, clients: clients.size, ...stats }));
+    return res.end(JSON.stringify({ mode: raw.mode, trains: Object.keys(raw.trains).length, berths: Object.keys(raw.berths).length, clients: clients.size, ...stats,
+      // plain-English feed state, and what the watchdog has done
+      lastTdAt: stats.lastTd ? new Date(stats.lastTd).toISOString() : null, lastTrustAt: stats.lastTrust ? new Date(stats.lastTrust).toISOString() : null,
+      feedsMinutesQuiet: stats.lastTd || stats.lastTrust ? Math.round((Date.now() - Math.max(stats.lastTd || 0, stats.lastTrust || 0)) / 60000) : null,
+      watchdog: feedCtl ? { connects: feedCtl.status.connects, restarts: feedCtl.status.restarts, lastRestart: feedCtl.status.lastRestart ? new Date(feedCtl.status.lastRestart).toISOString() : null, lastReason: feedCtl.status.lastReason } : null }));
   }
   // static app files
   let p = path.normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '');

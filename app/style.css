@@ -717,3 +717,6 @@ button.dl-row.link { cursor: pointer; }
   #boardsview:has(.station-board) .segctl { margin-bottom: 6px; }
   #boardsview:has(.station-board) .segctl button { padding-top: 6px; padding-bottom: 6px; }
 }
+
+/* Network Rail's feeds have stopped: the pill says so, in warning red */
+.pill.stale { background: #5c1f24; color: #ffd6d6; border: 1px solid #ff6b6b; white-space: nowrap; }
