@@ -36,6 +36,7 @@ import { searchLocations, locationBoard } from './location.js';
 import { trainDetail } from './timetable.js';
 import { LINES, PRESETS } from '../app/lines.js';
 import { band as bandOf } from '../app/model.js';
+import { seProbe } from './se.js';
 import { deProbe, createGermany, loadGermanStations, deBoard, deTrain } from './de.js';
 import { esProbe, createSpain, loadSpain, pollSpainRt, spanishTrainsIn, esBoard, esTrain } from './es.js';
 import { nlProbe, createNl, loadNlStations, pollNlVehicles, dutchTrainsIn, nlBoard, nlTrain } from './nl.js';
@@ -576,6 +577,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/api/nl-debug') return json(200, nlState ? { key: Boolean(process.env.NS_KEY), stations: nlState.stations.size, sample: [...nlState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), positions: nlState.vehicles.length, onMap: dutchTrainsIn(nlState, { w: 3, s: 50.5, e: 7.5, n: 54 }).length, positionsAt: nlState.vehAt ? new Date(nlState.vehAt).toISOString() : null, callsSinceStart: nlState.calls, error: nlState.error, positionsError: nlState.vehError, sampleOnMap: dutchTrainsIn(nlState, { w: 3, s: 50.5, e: 7.5, n: 54 }).slice(0, 2) } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/es-debug') return json(200, esState ? { stations: esState.stations.size, sample: [...esState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), trips: esState.trips.size, dates: esState.dates, timetableLoaded: esState.loadedAt ? new Date(esState.loadedAt).toISOString() : null, positions: esState.positions.size, delays: esState.delays.size, alerts: esState.alerts.length, liveAt: esState.rtAt ? new Date(esState.rtAt).toISOString() : null, error: esState.error, liveError: esState.rtError, memoryMB: Math.round(process.memoryUsage().rss / 1e6), sampleOnMap: spanishTrainsIn(esState, { w: -10, s: 35, e: 4.5, n: 44 }).slice(0, 2) } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/de-debug') return json(200, deState ? { keys: Boolean(process.env.DB_CLIENT_ID && process.env.DB_API_KEY), stations: deState.stations.size, sample: [...deState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), boardsCached: deState.boards.size, callsSinceStart: deState.calls, error: deState.error } : { note: 'Not running (demo mode)' });
+  if (url.pathname === '/api/se-probe') return seProbe().then((o) => json(200, o)).catch((e) => json(500, { error: e.message }));
   if (url.pathname === '/api/de-probe') return deProbe().then((o) => json(200, o)).catch((e) => json(500, { error: e.message }));
   if (url.pathname === '/api/es-probe') return esProbe().then((o) => json(200, o)).catch((e) => json(500, { error: e.message }));
   if (url.pathname === '/api/nl-probe') return nlProbe().then((o) => json(200, o)).catch((e) => json(500, { error: e.message }));
