@@ -32,6 +32,10 @@ export async function deProbe() {
   const body = { stopPlaceOrStation: { evaNumbers: ['8000105'] }, timeWindow: { timeStart }, maxViaStops: 30, maxEntriesPerTransportType: 50, languages: ['eng'] };
   await tryOne('departures', '/open-boards/v1/departures', { method: 'POST', body });
   await tryOne('arrivals', '/open-boards/v1/arrivals', { method: 'POST', body });
+  for (const [n, b] of [['back10', { ...body, timeWindow: { timeStart: new Date(Date.now() - 600000).toISOString(), timeEnd: new Date(Date.now() + 4 * 3600000).toISOString() } }],
+    ['entries120', { ...body, maxEntriesPerTransportType: 120 }], ['via40', { ...body, maxViaStops: 40 }], ['twoLangs', { ...body, languages: ['eng', 'deu'] }]]) {
+    try { const r = await dbFetch('/open-boards/v1/departures', { method: 'POST', body: b }); out.results[n] = { status: r.status, body: r.status === 200 ? 'ok' : r.body }; } catch (e) { out.results[n] = { error: e.message }; }
+  }
   const d4 = await tryOne('departures4h', '/open-boards/v1/departures', { method: 'POST', body: { ...body, timeWindow: { timeStart, timeEnd: new Date(Date.now() + 4 * 3600000).toISOString() } } });
   // one whole departure (long text trimmed), the top-level keys, and the spread of time types
   if (d4 && d4.body && typeof d4.body === 'object') {
@@ -133,6 +137,12 @@ export function boardFromDb(de, code, type, body, now = Date.now()) {
   const notices = [...new Set(((m.notes) || []).map((x) => pick(x.descriptions)).filter(Boolean))].slice(0, 4);
   return { mode: 'live', source: 'db', crs: code, name: st ? st.name : code, type, services, messages: notices, credit: DE_CREDIT, timeNote: 'German time', window: 240 };
 }
+// what to ask DB for: from 10 minutes ago to 4 hours ahead, with every via station (settings in env for tuning)
+export const deRequest = (eva, now = Date.now()) => ({
+  stopPlaceOrStation: { evaNumbers: [eva] },
+  timeWindow: { timeStart: new Date(now - Number(process.env.DB_BACK_MIN ?? 10) * 60000).toISOString(), timeEnd: new Date(now + 4 * 3600000).toISOString() },
+  maxViaStops: Number(process.env.DB_MAX_VIA ?? 30), maxEntriesPerTransportType: Number(process.env.DB_MAX_ENTRIES ?? 50), languages: ['eng']
+});
 export async function deBoard(de, code, type = 'dep') {
   const st = de.stations.get(code);
   if (!st) return { error: 'Unknown German station.' };
@@ -140,11 +150,9 @@ export async function deBoard(de, code, type = 'dep') {
   const hit = de.boards.get(ck);
   if (hit && Date.now() - hit.at < 60000) return hit.board;
   const now = Date.now();
-  const r = await dbFetch(`/open-boards/v1/${type === 'arr' ? 'arrivals' : 'departures'}`, { method: 'POST', body: {
-    stopPlaceOrStation: { evaNumbers: [st.eva] }, timeWindow: { timeStart: new Date(now - 10 * 60000).toISOString(), timeEnd: new Date(now + 4 * 3600000).toISOString() },
-    maxViaStops: 40, maxEntriesPerTransportType: 120, languages: ['eng', 'deu'] } });
+  const r = await dbFetch(`/open-boards/v1/${type === 'arr' ? 'arrivals' : 'departures'}`, { method: 'POST', body: deRequest(st.eva, now) });
   de.calls++;
-  if (r.status !== 200) return { error: r.status === 429 ? 'Deutsche Bahn is busy (request limit). Try again in a moment.' : `Deutsche Bahn returned ${r.status}` };
+  if (r.status !== 200) return { error: r.status === 429 ? 'Deutsche Bahn is busy (request limit). Try again in a moment.' : `Deutsche Bahn returned ${r.status}${r.body && typeof r.body === 'object' ? ': ' + JSON.stringify(r.body).slice(0, 200) : ''}` };
   const board = boardFromDb(de, code, type, r.body, now);
   de.boards.set(ck, { at: Date.now(), board });
   if (de.boards.size > 300) de.boards.delete(de.boards.keys().next().value);
