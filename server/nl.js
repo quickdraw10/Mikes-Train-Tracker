@@ -162,7 +162,7 @@ export function nlNotice(d) {
   const where = String(d.title || '').replace(/\.$/, '');
   const head = [kind, where].filter(Boolean).join(', ');
   const what = lbl(ts.situation), why = lbl(ts.cause), extra = lbl(ts.additionalTravelTime) || lbl(d.summaryAdditionalTravelTime);
-  const parts = [what ? `${head}: ${what.replace(/\.$/, '')}` : head, why ? `Cause: ${why.replace(/\.$/, '')}` : null, extra ? extra.replace(/\.$/, '') : null].filter(Boolean);
+  const parts = [what ? `${head}: ${what.replace(/\.$/, '')}` : head, why && !(what || '').toLowerCase().includes(why.toLowerCase().replace(/\.$/, '')) ? `Cause: ${why.replace(/\.$/, '')}` : null, extra ? extra.replace(/\.$/, '') : null].filter(Boolean);
   return parts.length ? parts.join('. ') + '.' : null;
 }
 
