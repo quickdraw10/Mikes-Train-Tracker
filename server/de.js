@@ -82,9 +82,28 @@ const DE_EN = {
   'Fahrzeuge fehlen': 'Coaches missing', 'Ein Wagen fehlt': 'One coach missing', 'Ein Zugteil fehlt': 'Part of the train missing', 'Andere Reihenfolge der Wagen': 'Coaches in a different order',
   'Umgekehrte Wagenreihung': 'Coaches in reverse order', 'Fahrradmitnahme begrenzt möglich': 'Limited space for bikes', 'Fahrradmitnahme reservierungspflichtig': 'Bike reservation required',
   'Halt entfällt': 'Stop cancelled', 'Zusätzlicher Halt': 'Extra stop', 'Fahrt fällt aus': 'Cancelled', 'Ersatzverkehr': 'Replacement transport', 'Schienenersatzverkehr': 'Rail replacement service',
+  'Reparatur an einer Weiche': 'Points repair', 'Störung an einer Weiche': 'Points failure', 'Reparatur an einem Signal': 'Signal repair', 'Störung an einem Signal': 'Signal failure',
+  'Störung am Stellwerk': 'Signal box fault', 'Reparatur an der Strecke': 'Track repair', 'Technische Störung an der Strecke': 'Technical fault on the line', 'Störung an einem Bahnübergang': 'Level crossing fault',
+  'Reparatur an einem Bahnübergang': 'Level crossing repair', 'Unfall an einem Bahnübergang': 'Accident at a level crossing', 'Reparatur an einem anderen Zug': 'Repair on another train',
+  'Warten auf Anschlussreisende': 'Waiting for connecting passengers', 'Warten auf Anschluss': 'Waiting for a connection', 'Verspätung im Ausland': 'Delay abroad',
+  'Unbefugte Personen auf der Strecke': 'Unauthorised people on the line', 'Tiere auf der Strecke': 'Animals on the line', 'Bäume auf der Strecke': 'Trees on the line',
+  'Umgestürzter Baum auf der Strecke': 'Fallen tree on the line', 'Gegenstände auf der Strecke': 'Objects on the line', 'Vandalismus': 'Vandalism', 'Behördliche Maßnahme': 'Action by the authorities',
+  'Bombenentschärfung': 'Bomb disposal', 'Ärztliche Versorgung eines Fahrgastes': 'Medical help for a passenger', 'Betätigen der Notbremse': 'Emergency brake pulled', 'Beschädigung einer Brücke': 'Bridge damage',
+  'Universaltoilette fehlt': 'Accessible toilet missing', 'Toilette gestört': 'Toilet out of order', 'WC gestört': 'Toilet out of order', 'Klimaanlage ausgefallen': 'Air conditioning not working',
+  'Bordrestaurant fehlt': 'Restaurant car missing', 'Bordbistro fehlt': 'Bistro missing', 'Fahrradmitnahme nicht möglich': 'No bikes', 'Abweichende Wagenreihung': 'Coaches in a different order',
+  'Zug verkehrt in umgekehrter Wagenreihung': 'Coaches in reverse order', 'Reservierungsanzeige gestört': 'Seat reservation displays not working',
   'Bordrestaurant': 'Restaurant car', 'Bordbistro': 'Bistro', 'Kein Bordrestaurant': 'No restaurant car', 'Kein Bordbistro': 'No bistro', 'Reservierung nicht möglich': 'No reservations', 'Ohne Reservierungsanzeige': 'Seat reservation displays not working'
 };
-export const deEnglish = (t) => DE_EN[String(t || '').trim().replace(/\.$/, '')] || t;
+// "Heute: 1. Klasse vorne" style notices: which part of the train is where today
+const PART = { '1. Klasse': 'first class', '2. Klasse': 'second class', Mehrzweckabteil: 'multi-purpose area', Fahrradabteil: 'bike area', Ruhebereich: 'quiet zone', Familienbereich: 'family area', Bordrestaurant: 'restaurant car', Bordbistro: 'bistro', Kleinkindabteil: 'small children area' };
+const WHERE = { vorne: 'at the front', hinten: 'at the rear', 'in der Mitte': 'in the middle' };
+export const deEnglish = (t) => {
+  const s = String(t || '').trim().replace(/\.$/, '');
+  if (DE_EN[s]) return DE_EN[s];
+  const m = /^Heute: (.+?) (vorne|hinten|in der Mitte)$/.exec(s);
+  if (m && PART[m[1]]) return `Today: ${PART[m[1]]} ${WHERE[m[2]]}`;
+  return t;
+};
 
 export function createGermany() {
   return { stations: new Map(), boards: new Map(), rows: new Map(), calls: 0, error: null };
@@ -117,7 +136,7 @@ export function boardFromDb(de, code, type, body, now = Date.now()) {
     const endEva = type === 'arr' ? (ji.origin || {}).evaNumber : ((ji.differingDestination || {}).evaNumber || (ji.destination || {}).evaNumber);
     const mine = (x.messages || []).map((id) => msgs.get(id)).filter(Boolean);
     const reasons = mine.filter((y) => y.kind === 'risCauseCodes' || y.kind === 'risQualityDeviations').map((y) => deEnglish(y.text)).filter(Boolean);
-    const notes = mine.filter((y) => y.kind === 'notes').map((y) => y.text).filter(Boolean);
+    const notes = mine.filter((y) => y.kind === 'notes' || y.kind === 'attributes' && /^Heute:/.test(y.text || '')).map((y) => deEnglish(y.text)).filter(Boolean);
     const id = `de:${x.journeyId}`;
     const row = {
       id, headcode: tr.journeyDescription || `${tr.category || ''} ${tr.journeyNumber || ''}`.trim(), bus: /BUS/.test(tr.type || ''),

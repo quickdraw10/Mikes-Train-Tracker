@@ -48,6 +48,8 @@ test('train page from the board: time here, via stations, and a plain note on wh
 });
 test('German cause wordings translate; unknown ones stay as DB wrote them', () => {
   assert.equal(deEnglish('Signalstörung'), 'Signal failure');
+  assert.equal(deEnglish('Warten auf Anschlussreisende'), 'Waiting for connecting passengers');
+  assert.equal(deEnglish('Heute: 1. Klasse vorne'), 'Today: first class at the front');
   assert.equal(deEnglish('Etwas Neues'), 'Etwas Neues');
 });
 console.log(`\n${passed} Germany tests passed`);
