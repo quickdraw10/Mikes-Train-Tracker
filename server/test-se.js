@@ -17,8 +17,9 @@ setSeStations(se, [
 ]);
 test('stations: advertised Swedish stations, SE + signature in capitals; names kept for all', () => {
   assert.equal(se.stations.size, 3);
-  assert.equal(se.stations.get('SECST').name, 'Stockholm C');
-  assert.equal(seCode('Ör'), 'SEOER');
+  assert.equal(se.stations.get('SWECST').name, 'Stockholm C');
+  assert.equal(seCode('Ör'), 'SWEOER');
+  assert.equal(seCode('M'), 'SWEM'); // never three letters like a British code
   assert.equal(se.names.get('Sci'), 'Solna');
 });
 test('map: positions from the last 3 minutes, with speed and heading', () => {
@@ -32,7 +33,7 @@ test('map: positions from the last 3 minutes, with speed and heading', () => {
 const ann = (o) => ({ ActivityType: 'Avgang', Advertised: true, LocationSignature: 'Cst', AdvertisedTrainIdent: '575', ScheduledDepartureDateTime: '2026-12-11T00:00:00.000+01:00',
   ToLocation: [{ LocationName: 'Mr', Priority: 1, Order: 0 }], ViaToLocation: [{ LocationName: 'U', Priority: 1, Order: 0 }], ProductInformation: [{ Code: 'PNA054', Description: 'SJ Regional' }], Operator: 'SJ', ...o });
 test('board: Swedish time, track, live only with an estimate or actual, deviations in English', () => {
-  const b = boardFromTrv(se, 'SECST', 'dep', [
+  const b = boardFromTrv(se, 'SWECST', 'dep', [
     ann({ AdvertisedTimeAtLocation: iso(10), EstimatedTimeAtLocation: iso(16), TrackAtLocation: '14', Deviation: [{ Code: 'ANA027', Description: 'Spårändring' }] }),
     ann({ AdvertisedTrainIdent: '577', AdvertisedTimeAtLocation: iso(40), TrackAtLocation: '15' }),
     ann({ AdvertisedTrainIdent: '579', AdvertisedTimeAtLocation: iso(70), Canceled: true, Deviation: [{ Description: 'Inställt' }] })

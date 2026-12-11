@@ -57,7 +57,7 @@ export async function seProbe() {
 // estimate, and the actual time once the train has been there), station messages, and positions
 // (TrainPosition: from Trafikverket's train control system, or the train's own GPS where fitted,
 // each with its own timestamp; only positions from the last 3 minutes are drawn).
-// Codes: "SE" + Trafikverket's location signature in capitals (SECST = Stockholm C). Train ids:
+// Codes: "SWE" + Trafikverket's location signature in capitals (SWECST = Stockholm C). Train ids:
 // "se:<advertised train number>:<departure date>".
 
 export const SE_CREDIT = 'Live from Trafikverket (Swedish Transport Administration), CC0';
@@ -66,7 +66,8 @@ const clock = (iso) => (iso ? new Date(iso).toLocaleTimeString('en-GB', { timeZo
 const sinceMin = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 60000);
 const seDate = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: SE_TZ });
 const POS_FRESH = 3 * 60000;
-export const seCode = (sig) => 'SE' + String(sig).toUpperCase().replace(/Å/g, 'AA').replace(/Ä/g, 'AE').replace(/Ö/g, 'OE').replace(/[^A-Z0-9]/g, '');
+// 'SWE' + signature: always 4+ characters, so never the same as a British three-letter code
+export const seCode = (sig) => 'SWE' + String(sig).toUpperCase().replace(/Å/g, 'AA').replace(/Ä/g, 'AE').replace(/Ö/g, 'OE').replace(/[^A-Z0-9]/g, '');
 const point = (wkt) => { const m = /POINT \(([-\d.]+) ([-\d.]+)\)/.exec(wkt || ''); return m ? { lon: +m[1], lat: +m[2] } : null; };
 
 // Trafikverket's standard notices are Swedish; these are its common wordings
@@ -120,7 +121,7 @@ export function swedishTrainsIn(se, box, now = Date.now()) {
   if (!se.posAt || now - se.posAt > POS_FRESH) return [];
   return se.positions.filter((p) => now - p.ts <= POS_FRESH && p.pt.lat >= box.s && p.pt.lat <= box.n && p.pt.lon >= box.w && p.pt.lon <= box.e)
     .map((p) => ({ id: trainIdOf(p), code: `Train ${(p.Train || {}).AdvertisedTrainNumber || (p.Train || {}).OperationalTrainNumber}`, lat: p.pt.lat, lon: p.pt.lon, delay: null, cancelled: false, band: null,
-      toc: null, tocCode: null, speed: p.Speed ?? null, heading: p.Bearing ?? null, ageSec: Math.round((now - p.ts) / 1000), country: 'se' }));
+      toc: null, tocCode: null, speed: p.Speed >= 0 ? p.Speed : null, heading: p.Bearing ?? null, ageSec: Math.round((now - p.ts) / 1000), country: 'se' }));
 }
 
 // ---- boards ----
@@ -155,7 +156,7 @@ export function boardFromTrv(se, code, type, anns, msgs = [], now = Date.now()) 
     };
   }).sort((x, y) => x._t - y._t).map(({ _t, ...s }) => s);
   const messages = (msgs || []).filter((m) => !m.Deleted && m.FreeText && (!m.EndDateTime || Date.parse(m.EndDateTime) > now) && (!m.StartDateTime || Date.parse(m.StartDateTime) <= now + STATION_MSG_WINDOW))
-    .map((m) => m.FreeText).filter((x, i, a) => a.indexOf(x) === i).slice(0, 4);
+    .map((m) => String(m.FreeText).replace(/[\u200b]/g, '').replace(/\s*\n\s*/g, ' ').trim()).filter((x, i, a) => x && a.indexOf(x) === i).slice(0, 4);
   return { mode: 'live', source: 'trafikverket', crs: code, name: st ? st.name : code, type, services, messages, credit: SE_CREDIT + (messages.length ? ' · notices in Swedish' : ''), timeNote: 'Swedish time', window: 240 };
 }
 export async function seBoard(se, code, type = 'dep') {
@@ -208,8 +209,8 @@ export function detailFromTrv(se, id, anns, now = Date.now()) {
     origin: stops[0] ? stops[0].name : null, dest: end ? end.name : null, delay: lastP ? lastP.late : null, cancelled: stops.length > 0 && stops.every((s) => s.cancelled), matched: true,
     stops, next: stops.find((s) => s.state === 'due' && !s.pass && !s.cancelled) || null, terminated: Boolean(end && end.actual),
     last: lastP ? { name: lastP.name, event: lastP === end ? 'Arrived' : 'Passed', at: lastP.depActual || lastP.actual } : null,
-    gps: p ? { lat: p.pt.lat, lon: p.pt.lon, speed: p.Speed ?? null } : null,
-    liveNote: `Live from Trafikverket, Swedish time: actual times where the train has been, Trafikverket's estimate ahead.${p ? ` ${POS_NOTE} Last report ${Math.round((now - p.ts) / 1000)} s ago${p.Speed != null ? `, ${p.Speed} km/h` : ''}.` : ' No position report in the last 3 minutes, so it isn\'t on the map.'}`,
+    gps: p ? { lat: p.pt.lat, lon: p.pt.lon, speed: p.Speed >= 0 ? p.Speed : null } : null,
+    liveNote: `Live from Trafikverket, Swedish time: actual times where the train has been, Trafikverket's estimate ahead.${p ? ` ${POS_NOTE} Last report ${Math.round((now - p.ts) / 1000)} s ago${p.Speed >= 0 ? `, ${p.Speed} km/h` : ''}.` : ' No position report in the last 3 minutes, so it isn\'t on the map.'}`,
     credit: SE_CREDIT
   };
 }

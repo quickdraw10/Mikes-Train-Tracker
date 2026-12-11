@@ -13,11 +13,13 @@ setNlStations(nl, [
   { code: 'UT', UICCode: '8400621', land: 'NL', lat: 52.089, lng: 5.110, namen: { lang: 'Utrecht Centraal', middel: 'Utrecht C.', kort: 'Utrecht C' } },
   { code: 'NM', UICCode: '8400471', land: 'NL', lat: 51.843, lng: 5.853, namen: { lang: 'Nijmegen' } },
   { code: 'DB', UICCode: '8400180', land: 'NL', lat: 52.06, lng: 5.29, namen: { lang: 'Driebergen-Zeist' } },
+  { code: 'O', UICCode: '8400493', land: 'NL', lat: 51.765, lng: 5.532, namen: { lang: 'Oss' } },
   { code: 'ASWA', UICCode: '8001057', land: 'D', lat: 53.5, lng: 10.48, namen: { lang: 'Schwarzenbek' } }
 ]);
 
 test('Dutch stations only, coded NL + NS code, with NS\'s long name', () => {
-  assert.equal(nl.stations.size, 3);
+  assert.equal(nl.stations.size, 4);
+  assert.equal(nl.stations.get('NL0O').name, 'Oss'); // never three letters like a British code
   assert.equal(nl.stations.get('NLUT').name, 'Utrecht Centraal');
   assert.equal(nl.stations.get('NLUT').country, 'nl');
   assert.ok(!nl.stations.has('NLASWA'));

@@ -90,7 +90,9 @@ export function setNlStations(nl, list) {
   nl.stations = new Map(); nl.byUic = new Map();
   for (const s of list || []) {
     if (s.land !== 'NL' || !Number.isFinite(s.lat) || !Number.isFinite(s.lng) || !s.code) continue;
-    const crs = 'NL' + String(s.code).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const c = String(s.code).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    // one-letter NS codes (O = Oss) get a 0, so no code is three letters like a British one
+    const crs = 'NL' + (c.length === 1 ? '0' + c : c);
     const name = (s.namen && (s.namen.lang || s.namen.middel)) || s.code;
     nl.stations.set(crs, { crs, name, lat: s.lat, lon: s.lng, country: 'nl', nsCode: s.code });
     if (s.UICCode) nl.byUic.set(String(s.UICCode), crs);
