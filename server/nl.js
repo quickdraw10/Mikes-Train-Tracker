@@ -17,7 +17,7 @@ const GW = 'https://gateway.apiportal.ns.nl';
 export async function nsGet(path) {
   const key = process.env.NS_KEY;
   if (!key) throw new Error('No NS key yet (NS_KEY in Railway)');
-  const res = await fetch(GW + path, { headers: { 'Ocp-Apim-Subscription-Key': key, Accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
+  const res = await fetch(GW + path, { headers: { 'Ocp-Apim-Subscription-Key': key, Accept: 'application/json', 'Accept-Language': 'en' }, signal: AbortSignal.timeout(15000) });
   const text = await res.text();
   let body = null;
   try { body = JSON.parse(text); } catch { body = text.slice(0, 300); }
@@ -161,8 +161,8 @@ export async function nlBoard(nl, code, type = 'dep') {
   if (hit && Date.now() - hit.at < 30000) return hit.board;
   const path = type === 'arr' ? 'arrivals' : 'departures';
   const [r, dis] = await Promise.all([
-    nsGet(`/reisinformatie-api/api/v2/${path}?station=${encodeURIComponent(st.nsCode)}&maxJourneys=60`),
-    nsGet(`/reisinformatie-api/api/v3/disruptions/station/${encodeURIComponent(st.nsCode)}`).catch(() => null)
+    nsGet(`/reisinformatie-api/api/v2/${path}?station=${encodeURIComponent(st.nsCode)}&maxJourneys=60&lang=en`),
+    nsGet(`/reisinformatie-api/api/v3/disruptions/station/${encodeURIComponent(st.nsCode)}?lang=en`).catch(() => null)
   ]);
   nl.calls += 2;
   if (r.status !== 200) return { error: `NS returned ${r.status}` };
@@ -225,7 +225,7 @@ export async function nlTrain(nl, id) {
   const hit = nl.journeys.get(num);
   if (hit && Date.now() - hit.at < 30000) return hit.detail;
   const [j, vt] = await Promise.all([
-    nsGet(`/reisinformatie-api/api/v2/journey?train=${num}`),
+    nsGet(`/reisinformatie-api/api/v2/journey?train=${num}&lang=en`),
     nsGet(`/virtual-train-api/api/v1/trein/${num}`).catch(() => null)
   ]);
   nl.calls += 2;
