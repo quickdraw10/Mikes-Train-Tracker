@@ -720,3 +720,7 @@ button.dl-row.link { cursor: pointer; }
 
 /* Network Rail's feeds have stopped: the pill says so, in warning red */
 .pill.stale { background: #5c1f24; color: #ffd6d6; border: 1px solid #ff6b6b; white-space: nowrap; }
+
+/* replacement buses on boards */
+.bus-ico { vertical-align: -2px; margin-right: 5px; color: var(--trim); }
+.bus-tag { display: block; width: fit-content; margin: 3px 0 2px; padding: 1px 7px; border-radius: 6px; font-size: 0.72rem; font-weight: 700; color: var(--trim); border: 1px solid var(--trim); }

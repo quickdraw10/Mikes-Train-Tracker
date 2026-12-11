@@ -140,6 +140,8 @@ export function boardFromNs(nl, code, type, payload, now = Date.now(), disruptio
     const cancelled = Boolean(r.cancelled);
     return {
       id: `nl:${num}`, headcode: `${(r.product && r.product.categoryCode) || r.trainCategory || ''} ${num}`.trim(),
+      // a replacement bus (NS's category BST, or a product of type BUS)
+      bus: (r.product && (r.product.categoryCode === 'BST' || r.product.type === 'BUS')) || r.trainCategory === 'BST',
       booked: clock(r.plannedDateTime),
       expected: cancelled ? 'Cancelled' : !live ? null : late > 0 ? clock(r.actualDateTime) : 'On time',
       delay: live ? late : null, cancelled, place: type === 'arr' ? r.origin : r.direction,

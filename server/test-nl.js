@@ -43,13 +43,15 @@ test('departure board: Dutch time, platform, "On time" only with a live time, la
     dep({ actualDateTime: iso(5), actualTrack: '19' }),
     dep({ name: 'NS  3087', product: { number: '3087', categoryCode: 'IC', operatorName: 'NS' }, plannedDateTime: iso(35), actualDateTime: iso(39), actualTrack: '18' }),
     dep({ name: 'NS  7487', product: { number: '7487', categoryCode: 'SPR', operatorName: 'NS' }, plannedDateTime: iso(50) }),
-    dep({ name: 'NS  3089', product: { number: '3089', categoryCode: 'IC', operatorName: 'NS' }, plannedDateTime: iso(65), cancelled: true, messages: [{ message: 'Rijdt niet', style: 'WARNING' }] })
+    dep({ name: 'NS  3089', product: { number: '3089', categoryCode: 'IC', operatorName: 'NS' }, plannedDateTime: iso(65), cancelled: true, messages: [{ message: 'Rijdt niet', style: 'WARNING' }] }),
+    dep({ name: 'BST 926803', product: { number: '926803', categoryCode: 'BST', operatorName: 'NS', type: 'BUS' }, plannedDateTime: iso(80) })
   ] }, now, [{ title: 'Werkzaamheden tussen Utrecht en Arnhem' }]);
   const [a, l, n, c] = b.services;
   assert.deepEqual([a.booked, a.expected, a.platform, a.id, a.headcode], [nlt(5), 'On time', '19', 'nl:3085', 'IC 3085']);
   assert.deepEqual([l.expected, l.delay, l.platform, l.platformChanged], [nlt(39), 4, '18', true]);
   assert.deepEqual([n.expected, n.noLive, n.delay], [null, true, null]);
   assert.deepEqual([c.expected, c.cancelled, c.reason], ['Cancelled', true, 'Rijdt niet']);
+  assert.equal(b.services[4].bus, true); assert.equal(a.bus, false); // replacement bus flagged, trains not
   assert.deepEqual(a.calls.map((x) => x.name), ['Driebergen-Zeist', 'Nijmegen']);
   assert.deepEqual(b.messages, ['Werkzaamheden tussen Utrecht en Arnhem.']);
   assert.equal(b.timeNote, 'Dutch time');

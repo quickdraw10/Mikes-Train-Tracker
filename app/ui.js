@@ -106,6 +106,9 @@ export const linePill = (name, color) => `<span class="lpill" style="background:
 
 // Landscape: a main-line station board, one amber panel per train (as on the concourse screens):
 // time and platform, destination, status, calling points with booked times, operator.
+// a small bus, for replacement buses on boards
+const BUS_ICON = '<svg class="bus-ico" viewBox="0 0 24 24" width="15" height="15" aria-label="Bus" role="img"><rect x="4" y="3" width="16" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 11h16M8 21v-3M16 21v-3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="8" cy="14.5" r="1.2" fill="currentColor"/><circle cx="16" cy="14.5" r="1.2" fill="currentColor"/></svg>';
+
 export function stationBoardHTML(b, type) {
   if (!b || b.error || !b.services || !b.services.length) return '';
   const cards = b.services.map((s) => {
@@ -113,7 +116,7 @@ export function stationBoardHTML(b, type) {
       : s.expected === 'Delayed' ? 'Delayed' : s.expected ? 'Expected ' + s.expected : 'No live time';
     const calls = (s.calls || []).filter((c) => c.name);
     const list = calls.map((c, i) => `<li class="${c.cancelled ? 'sb-canc' : ''}">${i && i === calls.length - 1 ? '&amp; ' : ''}${esc(c.name)}${c.time ? ` (${esc(c.time)})` : ''}${c.cancelled ? ' cancelled' : ''}</li>`).join('');
-    const op = [s.toc, s.length ? s.length + ' coaches' : null].filter(Boolean).join(' · ');
+    const op = [s.bus ? 'Bus replacement' : null, s.toc, s.length ? s.length + ' coaches' : null].filter(Boolean).join(' · ');
     return `<button class="sb-card${s.cancelled ? ' sb-cancelled' : ''}${s.timetable ? ' sb-tt' : ''}" data-act="svc" data-arg="${esc(s.id)}">
       <span class="sb-top"><span>${esc(s.booked || '')}</span><span>Platform ${esc(s.platform || '-')}</span></span>
       <span class="sb-dest">${type === 'arr' ? 'From ' : ''}${esc(s.place || '')}</span>
@@ -144,7 +147,7 @@ export function boardHTML(b, type) {
     return `${divider}<button class="brow${s.passenger === false ? ' nonpass' : ''}${s.timetable ? ' ttrow' : ''}${s.lineColor ? ' lrow' : ''}"${s.lineColor ? ` style="--lc:${esc(s.lineColor)}"` : ''} data-act="svc" data-arg="${esc(s.id)}" aria-label="${esc((s.headcode ? s.headcode + ' ' : '') + s.place)}, details">
       <span class="btime">${esc(s.booked)}</span>
       <span class="bexp c-${bd}">${esc(s.departed ? 'Dep ' + (s.expected === 'On time' ? s.booked : s.expected) : exp)}</span>
-      <span class="bplace"><b>${s.headcode ? `<span class="hcode">${esc(s.headcode)}</span>` : ''}${esc(s.place)}</b>${info}</span>
+      <span class="bplace"><b>${s.bus ? BUS_ICON : ''}${s.headcode ? `<span class="hcode">${esc(s.headcode)}</span>` : ''}${esc(s.place)}</b>${s.bus ? '<small class="bus-tag">Bus replacement</small>' : ''}${info}</span>
       <span class="bplat${s.platform ? '' : ' none'}${s.platformHidden ? ' hidden-plat' : ''}" title="${s.platformHidden ? 'Not shown on public screens' : ''}">${esc(s.platform || '–')}</span>
       ${s.reason ? `<span class="breason-row">${esc(s.reason)}</span>` : ''}
     </button>`;

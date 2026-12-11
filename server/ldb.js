@@ -37,7 +37,7 @@ export function normalise(data, type) {
       const expected = type === 'arr' ? s.eta : s.etd;
       const cancelled = Boolean(s.isCancelled) || expected === 'Cancelled';
       return {
-        id: s.serviceID || booked + names(s.destination),
+        id: s.serviceID || booked + names(s.destination), bus: /bus/i.test(s.serviceType || ''),
         booked, expected, cancelled,
         delay: cancelled ? null : delayBetween(booked, expected),
         place: type === 'arr' ? names(s.origin) : names(s.destination),
@@ -71,7 +71,7 @@ export function normaliseStaff(data) {
     const expected = s.atd ? hm(s.atd) : expectedOf(s.etd, s.departureType, booked);
     const cancelled = Boolean(s.isCancelled);
     return {
-      id: s.rid || s.uid || booked + names(s.destination), headcode: s.trainid || s.trainId || null,
+      id: s.rid || s.uid || booked + names(s.destination), headcode: s.trainid || s.trainId || null, bus: /bus/i.test(s.serviceType || ''),
       booked, expected: cancelled ? 'Cancelled' : expected === booked ? 'On time' : expected, cancelled,
       departed: Boolean(s.atd),
       delay: cancelled ? null : expected && /\d/.test(expected) ? delayBetween(booked, expected) : expected === 'On time' ? 0 : null,
