@@ -47,9 +47,21 @@ export async function nlProbe() {
     await tryOne('virtualTrainOne', `/virtual-train-api/api/v1/trein/${encodeURIComponent(num)}`);
   }
   await tryOne('disruptions', '/reisinformatie-api/api/v3/disruptions?isActive=true');
-  await tryOne('vehicles', '/virtual-train-api/vehicle');
-  await tryOne('vehiclesApi', '/virtual-train-api/api/vehicle');
-  await tryOne('vehiclesV1', '/virtual-train-api/api/v1/vehicle');
+  const veh = await tryOne('vehicles', '/virtual-train-api/vehicle');
+  // what the positions are made of: source of each, how accurate, and repeat calls to see how often they move
+  const list = (r) => (r && r.body && r.body.payload && r.body.payload.treinen) || [];
+  const v1 = list(veh);
+  const by = (f) => v1.reduce((m, t) => { const k = f(t); m[k] = (m[k] || 0) + 1; return m; }, {});
+  const acc = v1.map((t) => t.horizontaleNauwkeurigheid).filter(Number.isFinite).sort((a, b) => a - b);
+  const q = (p) => (acc.length ? Math.round(acc[Math.min(acc.length - 1, Math.floor(p * acc.length))]) : null);
+  await new Promise((r) => setTimeout(r, 20000));
+  const v2 = list(await nsGet('/virtual-train-api/vehicle').catch(() => null));
+  const before = new Map(v1.map((t) => [t.ritId, t]));
+  const moved = v2.filter((t) => { const b = before.get(t.ritId); return b && (b.lat !== t.lat || b.lng !== t.lng); }).length;
+  out.vehicleStats = { count: v1.length, bySource: by((t) => t.bron), byType: by((t) => t.type),
+    accuracyMetres: { p10: q(0.1), median: q(0.5), p90: q(0.9), max: acc.length ? Math.round(acc[acc.length - 1]) : null },
+    movedIn20s: `${moved} of ${v2.length}`, stoppedNow: v2.filter((t) => t.snelheid < 1).length,
+    examples: v1.slice(0, 6).map((t) => ({ train: t.treinNummer, type: t.type, src: t.bron, lat: t.lat, lng: t.lng, kmh: t.snelheid, acc: t.horizontaleNauwkeurigheid })) };
   probeCache = { at: Date.now(), out };
   return out;
 }
