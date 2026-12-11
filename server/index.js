@@ -36,6 +36,7 @@ import { searchLocations, locationBoard } from './location.js';
 import { trainDetail } from './timetable.js';
 import { LINES, PRESETS } from '../app/lines.js';
 import { band as bandOf } from '../app/model.js';
+import { esProbe } from './es.js';
 import { nlProbe, createNl, loadNlStations, pollNlVehicles, dutchTrainsIn, nlBoard, nlTrain } from './nl.js';
 import { createFinland, loadFiStations, pollFiTrains, pollFiGps, finnishTrainsIn, fiBoard, fiTrain } from './fi.js';
 import { createEurostar, loadEurostar, pollEurostarRt, ezBoard, ezTrain } from './eurostar.js';
@@ -529,6 +530,7 @@ const server = http.createServer((req, res) => {
   }
   if (url.pathname === '/api/ez-debug') return json(200, ezState ? { stations: ezState.stations.size, sample: [...ezState.stations.values()].slice(0, 4).map((s) => `${s.crs} ${s.name}`), trips: ezState.trips.size, timetableLoaded: ezState.loadedAt ? new Date(ezState.loadedAt).toISOString() : null, liveTrips: ezState.rt.size, alerts: ezState.alerts.length, liveAt: ezState.rtAt ? new Date(ezState.rtAt).toISOString() : null, error: ezState.error, liveError: ezState.rtError } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/nl-debug') return json(200, nlState ? { key: Boolean(process.env.NS_KEY), stations: nlState.stations.size, sample: [...nlState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), positions: nlState.vehicles.length, onMap: dutchTrainsIn(nlState, { w: 3, s: 50.5, e: 7.5, n: 54 }).length, positionsAt: nlState.vehAt ? new Date(nlState.vehAt).toISOString() : null, callsSinceStart: nlState.calls, error: nlState.error, positionsError: nlState.vehError, sampleOnMap: dutchTrainsIn(nlState, { w: 3, s: 50.5, e: 7.5, n: 54 }).slice(0, 2) } : { note: 'Not running (demo mode)' });
+  if (url.pathname === '/api/es-probe') return esProbe().then((o) => json(200, o)).catch((e) => json(500, { error: e.message }));
   if (url.pathname === '/api/nl-probe') return nlProbe().then((o) => json(200, o)).catch((e) => json(500, { error: e.message }));
   if (url.pathname === '/api/fi-debug') return json(200, fiState ? { stations: fiState.stations.size, sample: [...fiState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), trains: fiState.trains.size, running: [...fiState.trains.values()].filter((t) => t.sum.running).length, withGps: fiState.gps.size, gpsAt: fiState.gpsAt ? new Date(fiState.gpsAt).toISOString() : null, trainsAt: fiState.at ? new Date(fiState.at).toISOString() : null, version: fiState.version, error: fiState.error, gpsError: fiState.gpsError, sampleOnMap: finnishTrainsIn(fiState, { w: 19, s: 59, e: 32, n: 71 }).slice(0, 3) } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/ie-debug') return json(200, ieState ? { trains: ieState.trains.size, stations: ieState.stations.size, at: ieState.at ? new Date(ieState.at).toISOString() : null, error: ieState.error, feed: ieState.feed || null, sample: [...ieState.trains.values()].slice(0, 3) } : { note: 'Not running (demo mode)' });
