@@ -521,7 +521,16 @@ const server = http.createServer((req, res) => {
     return res.end(JSON.stringify(view()));
   }
   if (url.pathname === '/api/stream') {
-    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+    // compressed too, each message pushed out straight away (about a tenth of the data)
+    const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no', ...(gz ? { 'Content-Encoding': 'gzip' } : {}) });
+    if (gz) {
+      const z = zlib.createGzip({ level: 6 });
+      z.pipe(res);
+      const socket = res;
+      res = { write: (d) => { z.write(d); z.flush(zlib.constants.Z_SYNC_FLUSH); return true; }, end: () => z.end() };
+      req.on('close', () => { z.destroy(); socket.destroy(); });
+    }
     const pi = url.searchParams.has('panel') ? Math.max(0, Number(url.searchParams.get('panel')) || 0) : null;
     res.write('retry: 5000\n\ndata: ' + JSON.stringify(forPanel(view(), pi)) + '\n\n');
     clients.set(res, pi);
