@@ -21,8 +21,8 @@ export async function chProbe() {
   if (cache && Date.now() - cache.at < 60000) return cache.out;
   const out = { at: new Date().toISOString(), ojpKey: Boolean(process.env.SWISS_OJP_KEY), formationKey: Boolean(process.env.SWISS_FORMATION_KEY), results: {} };
   const trim = (t) => t.replace(/>\s+</g, '><').slice(0, 6000);
-  try { const r = await ojp(stopEventXml('8507000', 'departure', 3)); out.results.boardStopPlace = { status: r.status, xml: trim(r.text) }; } catch (e) { out.results.boardStopPlace = { error: e.message }; }
-  try { const r = await ojp(stopEventXml('8507000', 'departure', 2).replace(/StopPlaceRef/g, 'StopPointRef')); out.results.boardStopPoint = { status: r.status, xml: trim(r.text).slice(0, 1500) }; } catch (e) { out.results.boardStopPoint = { error: e.message }; }
+  try { const r = await ojp(stopEventXml('8507000', 'departure', 3)); const t = r.text.replace(/>\s+</g, '><'); const i = t.indexOf('<StopEventResult>'); out.results.boardStopPlace = { status: r.status, xml: i >= 0 ? t.slice(i, i + 7000) : trim(r.text) }; } catch (e) { out.results.boardStopPlace = { error: e.message }; }
+  if (0) try { const r = await ojp(stopEventXml('8507000', 'departure', 2).replace(/StopPlaceRef/g, 'StopPointRef')); out.results.boardStopPoint = { status: r.status, xml: trim(r.text).slice(0, 1500) }; } catch (e) { out.results.boardStopPoint = { error: e.message }; }
   const fkey = process.env.SWISS_FORMATION_KEY;
   if (fkey) {
     const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Zurich' });
