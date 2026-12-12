@@ -117,7 +117,8 @@ function start() {
   map.on('moveend', () => { drawStations(); loadTrains(); });
   map.on('zoomend', drawLuLines);
   drawLuLines();
-  refreshTimer = setInterval(loadTrains, 15000);
+  refreshTimer = setInterval(() => loadTrains('timer'), 15000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) loadTrains(); });
   loadTrains();
   wireSearch();
   document.getElementById('locate').addEventListener('click', locate);
@@ -233,8 +234,13 @@ drawLinePicker();
 
 // ---------- trains ----------
 let loading = false;
-async function loadTrains() {
+let tick = 0;
+async function loadTrains(e) {
   if (loading || !map) return;
+  // nothing while the app is in the background or the map isn't on screen (saves mobile data)
+  if (document.hidden || document.getElementById('mapview').hidden) return;
+  // zoomed right out (hundreds of trains), every 30 seconds instead of 15
+  if (e === 'timer' && lastRes && (lastRes.trains || []).length > 250 && (++tick % 2)) return;
   loading = true;
   try {
     const b = map.getBounds();
@@ -383,7 +389,7 @@ function selectTrain(t, open = false) {
   drawSelBar(null);
   loadPath(true);
   clearInterval(selTimer);
-  selTimer = setInterval(() => loadPath(false), 30000);
+  selTimer = setInterval(() => { if (!document.hidden) loadPath(false); }, 30000);
   if (lastRes) drawTrains(lastRes);
   if (open) trainSheet(t);
 }
@@ -567,7 +573,7 @@ export async function locationSheet(tiploc, back = null) {
     ltrain: (i) => { const r = b && b.rows[+i]; if (r) trainSheet({ id: r.id, code: r.headcode, origin: r.from, dest: r.to, toc: r.operator, back: () => locationSheet(tiploc, back) }); }
   }, () => clearInterval(sheetTimer));
   load();
-  sheetTimer = setInterval(load, 60000);
+  sheetTimer = setInterval(() => { if (!document.hidden) load(); }, 60000);
 }
 
 // Platform view: one row per platform, time across the top (10 minutes ago to 2 hours ahead). A train
@@ -779,7 +785,7 @@ export async function trainSheet(t) {
     }
   }, () => clearInterval(sheetTimer), isLu(t) ? 'lu' : null, isLu(t) && LU_LINES[t.line] ? LU_LINES[t.line].color : null);
   load();
-  sheetTimer = setInterval(load, 30000);
+  sheetTimer = setInterval(() => { if (!document.hidden) load(); }, 30000);
 }
 
 // ---------- stations ----------
@@ -877,7 +883,7 @@ export async function stationSheet(crs, type = 'dep', back = null) {
     }
   }, () => clearInterval(sheetTimer), lu ? 'lu' : null);
   load();
-  sheetTimer = setInterval(load, lu ? 30000 : 60000);
+  sheetTimer = setInterval(() => { if (!document.hidden) load(); }, lu ? 30000 : 60000);
 }
 
 // ---------- areas to keep an eye on ----------
@@ -975,7 +981,7 @@ async function openArea(a) {
     unwatch: () => { saveList(AREAS_KEY, loadList(AREAS_KEY).filter((x) => x.crs !== a.crs)); drawAreas(); closeCustomSheet(); }
   }, () => clearInterval(sheetTimer));
   load();
-  sheetTimer = setInterval(load, 20000);
+  sheetTimer = setInterval(() => { if (!document.hidden) load(); }, 20000);
 }
 
 // ---------- search ----------

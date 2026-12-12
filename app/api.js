@@ -20,8 +20,8 @@ export function useDemo() {
 export function useOffline(apiBase) { base = apiBase; set('offline'); }
 export const OFFLINE = { error: 'Can\'t reach the live data right now. It will reconnect automatically.', offline: true };
 
-async function get(path) {
-  const res = await fetch(base + path, { cache: 'no-store' });
+async function get(path, cache = 'no-store') {
+  const res = await fetch(base + path, { cache });
   const body = await res.json().catch(() => ({ error: 'The data service sent something unexpected.' }));
   if (!res.ok && !body.error) body.error = 'The data service returned ' + res.status;
   return body;
@@ -68,7 +68,7 @@ export async function service(crs, type, id) {
 export async function extraStations() {
   await ready;
   if (mode !== 'server') return [];
-  const r = await get('/api/stations-extra').catch(() => null);
+  const r = await get('/api/stations-extra', 'no-cache').catch(() => null); // kept by the phone, re-sent only when changed
   return (r && r.stations) || [];
 }
 

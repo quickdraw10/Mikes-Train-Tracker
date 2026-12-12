@@ -42,23 +42,31 @@ function startDemo() {
 // With a live service configured the app only ever shows real data: if the
 // service can't be reached it says so and keeps trying, rather than showing
 // demo trains. Demo trains are only for a copy of the app with no service.
+// Mobile data matters: the signal-panel stream (the biggest flow of data) is only open while the
+// Signals tab is on screen, and carries just the panel being shown. Everything else asks the data
+// service when it needs to, and stops while the app is in the background.
+let stream = null, streamPanel = -1;
 function connect() {
   if (API_BASE === null || typeof EventSource === 'undefined') return startDemo();
-  let got = false;
-  const es = new EventSource(API_BASE + '/api/stream');
-  const offline = () => { if (ui.source === 'server' || ui.source === 'offline') return; ui.source = 'offline'; api.useOffline(API_BASE); render(); };
-  const giveUp = setTimeout(() => { if (!got) offline(); }, 8000);
-  es.onmessage = (e) => {
-    got = true;
-    clearTimeout(giveUp);
-    if (ui.source !== 'server') api.useServer(API_BASE);
-    ui.source = 'server';
+  const check = () => fetch(API_BASE + '/api/health', { cache: 'no-store', signal: AbortSignal.timeout(8000) })
+    .then((r) => { if (!r.ok) throw new Error(); api.useServer(API_BASE); if (ui.source !== 'server') { ui.source = 'server'; render(); } syncStream(); })
+    .catch(() => { if (ui.source !== 'offline') { ui.source = 'offline'; api.useOffline(API_BASE); render(); } setTimeout(check, 15000); });
+  check();
+}
+function syncStream() {
+  if (API_BASE === null || typeof EventSource === 'undefined' || ui.source === 'wait') return;
+  const want = ui.tab === 'panel' && !document.hidden;
+  if (stream && (!want || streamPanel !== ui.panel)) { stream.close(); stream = null; }
+  if (!want || stream) return;
+  streamPanel = ui.panel;
+  stream = new EventSource(API_BASE + '/api/stream?panel=' + ui.panel);
+  stream.onmessage = (e) => {
+    if (ui.source !== 'server') { api.useServer(API_BASE); ui.source = 'server'; }
     ui.view = JSON.parse(e.data);
     render();
   };
-  // EventSource reconnects by itself; until it does, say the live data is unavailable
-  es.onerror = () => { if (!got) { clearTimeout(giveUp); offline(); } };
 }
+document.addEventListener('visibilitychange', syncStream);
 
 // ---------- shared bits ----------
 function statusLine(v) {
@@ -500,7 +508,7 @@ function render() {
   document.getElementById('infoview').hidden = ui.tab !== 'info';
   $view.hidden = ui.tab !== 'panel' && ui.tab !== 'route';
   if ($view.hidden) return;
-  if (!ui.view) {
+  if (!ui.view && ui.tab === 'panel') {
     const msg = ui.source === 'offline' ? '<span class="pill wait c-bad">Offline</span><span>Can\'t reach the live data. Retrying automatically.</span>' : '<span class="pill wait">Connecting…</span>';
     $view.innerHTML = `<header class="head"><h1>Train Tracker</h1><div class="sub">${msg}</div></header>`;
     return;
@@ -520,6 +528,7 @@ function switchTab(tab) {
   document.querySelectorAll('.tab').forEach((t) => { if (t.dataset.tab === tab) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });
   window.scrollTo(0, 0);
   render();
+  syncStream();
   if (tab === 'panel' && window.innerWidth > window.innerHeight) centrePanel();
   if (tab === 'map') showMap();
   if (tab === 'boards') showBoards();
@@ -550,7 +559,7 @@ $view.addEventListener('click', (e) => {
   const eg = e.target.closest('[data-edge]');
   if (eg) return edgeSheet(eg.dataset.edge);
   const pc = e.target.closest('[data-panel]');
-  if (pc) { ui.panel = Number(pc.dataset.panel); try { localStorage.setItem('mtt.panel', String(ui.panel)); } catch { /* not saved */ } render(); return; }
+  if (pc) { ui.panel = Number(pc.dataset.panel); try { localStorage.setItem('mtt.panel', String(ui.panel)); } catch { /* not saved */ } render(); syncStream(); return; }
   const rt = e.target.closest('[data-rtrain]');
   if (rt) { const t = routeData && routeData.trains.find((x) => x.id === rt.dataset.rtrain); if (t) trainSheet(t); return; }
   const ra = e.target.closest('[data-act-route]');

@@ -488,17 +488,23 @@ if (live) {
 
 // ---- live updates to connected phones ----
 const view = () => buildView(raw, Date.now(), livePanels || undefined);
-const clients = new Set();
+// each phone gets only the panel it is showing (the rest by name only), at most every 2 seconds
+const clients = new Map();
+const forPanel = (v, i) => (i == null ? v : { ...v, panels: v.panels.map((p, j) => (j === i ? p : { name: p.name, subtitle: p.subtitle, area: p.area, tracks: [], note: 'Loading this panel…', stub: true })) });
 let pushTimer = null;
 function schedulePush() {
-  if (pushTimer) return;
+  if (pushTimer || !clients.size) return;
   pushTimer = setTimeout(() => {
     pushTimer = null;
-    const data = 'data: ' + JSON.stringify(view()) + '\n\n';
-    for (const res of clients) res.write(data);
-  }, 1000);
+    const v = view();
+    const cache = new Map();
+    for (const [res, i] of clients) {
+      if (!cache.has(i)) cache.set(i, 'data: ' + JSON.stringify(forPanel(v, i)) + '\n\n');
+      res.write(cache.get(i));
+    }
+  }, 2000);
 }
-setInterval(() => { for (const res of clients) res.write(': ping\n\n'); }, 20000);
+setInterval(() => { for (const res of clients.keys()) res.write(': ping\n\n'); }, 20000);
 
 // ---- http ----
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png' };
@@ -516,12 +522,20 @@ const server = http.createServer((req, res) => {
   }
   if (url.pathname === '/api/stream') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
-    res.write('retry: 5000\n\ndata: ' + JSON.stringify(view()) + '\n\n');
-    clients.add(res);
+    const pi = url.searchParams.has('panel') ? Math.max(0, Number(url.searchParams.get('panel')) || 0) : null;
+    res.write('retry: 5000\n\ndata: ' + JSON.stringify(forPanel(view(), pi)) + '\n\n');
+    clients.set(res, pi);
     req.on('close', () => clients.delete(res));
     return;
   }
-  const json = (code, body) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
+  // replies are compressed when the phone accepts it (they shrink to about a sixth), which matters on mobile data
+  const gzipOk = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+  const json = (code, body, extra = {}) => {
+    const text = JSON.stringify(body);
+    const head = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', Vary: 'Accept-Encoding', ...extra };
+    if (gzipOk && text.length > 1024) { res.writeHead(code, { ...head, 'Content-Encoding': 'gzip' }); return res.end(zlib.gzipSync(text, { level: 6 })); }
+    res.writeHead(code, head); res.end(text);
+  };
   const num = (k) => Number(url.searchParams.get(k));
   if (url.pathname === '/api/trains') {
     const box = { w: num('w'), s: num('s'), e: num('e'), n: num('n') };
@@ -560,8 +574,12 @@ const server = http.createServer((req, res) => {
     return json(200, national.moves(lat, lon, r));
   }
   if (url.pathname === '/api/stations-extra') {
-    // stations outside Great Britain the app can show (Ireland so far)
-    return json(200, { stations: [...(ieState ? ieState.stations.values() : []), ...(tflState ? [...tflState.stations.values()].map(({ lines, ...s }) => ({ ...s, lines, nLines: lines.length })) : []), ...(ezState ? [...ezState.stations.values()].map(({ id, tz, ...s }) => ({ ...s, name: s.name + ' (Eurostar)' })) : []), ...(fiState ? fiState.stations.values() : []), ...(nlState ? nlState.stations.values() : []), ...(esState ? [...esState.stations.values()].map(({ sid, ...s }) => s) : []), ...(deState ? [...deState.stations.values()].map(({ eva, ...s }) => s) : []), ...(seState ? [...seState.stations.values()].map(({ sig, ...s }) => s) : []), ...(chState ? [...chState.stations.values()].map(({ num, ...s }) => s) : []), ...(nswState ? [...nswState.stations.values()].map(({ sid, ...s }) => s) : []), ...(vicState ? [...vicState.stations.values()].map(({ sid, ...s }) => s) : [])] });
+    // stations outside Great Britain the app can show. It's large and rarely changes: phones keep
+    // their copy and only download it again when it has changed.
+    const sig = [ieState, tflState, ezState, fiState, nlState, esState, deState, seState, chState, nswState, vicState].map((x) => (x && x.stations ? x.stations.size : 0)).join('.') + '.' + Math.floor(Date.now() / 86400000);
+    const tag = '"x' + sig + '"';
+    if (req.headers['if-none-match'] === tag) { res.writeHead(304, { ETag: tag, 'Cache-Control': 'no-cache' }); return res.end(); }
+    return json(200, { stations: [...(ieState ? ieState.stations.values() : []), ...(tflState ? [...tflState.stations.values()].map(({ lines, ...s }) => ({ ...s, lines, nLines: lines.length })) : []), ...(ezState ? [...ezState.stations.values()].map(({ id, tz, ...s }) => ({ ...s, name: s.name + ' (Eurostar)' })) : []), ...(fiState ? fiState.stations.values() : []), ...(nlState ? nlState.stations.values() : []), ...(esState ? [...esState.stations.values()].map(({ sid, ...s }) => s) : []), ...(deState ? [...deState.stations.values()].map(({ eva, ...s }) => s) : []), ...(seState ? [...seState.stations.values()].map(({ sig, ...s }) => s) : []), ...(chState ? [...chState.stations.values()].map(({ num, ...s }) => s) : []), ...(nswState ? [...nswState.stations.values()].map(({ sid, ...s }) => s) : []), ...(vicState ? [...vicState.stations.values()].map(({ sid, ...s }) => s) : [])] }, { ETag: tag, 'Cache-Control': 'no-cache' });
   }
   if (url.pathname === '/api/ni-raw') {
     // Fetch Translink's open data (or its Worldline backup) as the server sees it, to

@@ -81,7 +81,7 @@ async function load() {
   const res = await api.board(current.crs, type).catch((e) => ({ error: e.message }));
   if (current && current.crs + type === want) { data = res; render(); }
   timer = setInterval(async () => {
-    if (!current || document.getElementById('boardsview').hidden) return;
+    if (!current || document.hidden || document.getElementById('boardsview').hidden) return;
     data = await api.board(current.crs, type).catch((e) => ({ error: e.message }));
     render();
   }, 60000);
