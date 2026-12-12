@@ -150,7 +150,8 @@ export async function readNswZip(nsw, buf, dates, acc) {
     'stops.txt': (r) => {
       const lat = +r.stop_lat, lon = +r.stop_lon;
       if (!r.stop_id || !Number.isFinite(lat)) return;
-      acc.stops.set(r.stop_id, { name: r.stop_name, lat, lon, parent: r.parent_station || null, type: r.location_type || '0', platform: r.platform_code || null });
+      const had = acc.stops.get(r.stop_id); // the same stop can be in two timetables, one with its platform
+      acc.stops.set(r.stop_id, { name: r.stop_name, lat, lon, parent: r.parent_station || (had && had.parent) || null, type: r.location_type || '0', platform: r.platform_code || (had && had.platform) || null });
     },
     'routes.txt': (r) => { if (RAIL_TYPES.has(r.route_type)) { railRoutes.add(r.route_id); acc.routes.set(r.route_id, { short: r.route_short_name, long: r.route_long_name, desc: r.route_desc, color: r.route_color ? '#' + r.route_color : null, agency: r.agency_id }); } },
     'calendar.txt': (r) => {
@@ -198,7 +199,7 @@ export function finishNsw(nsw, acc, dates) {
   nsw.stations = new Map();
   for (const sid of byStation.keys()) {
     const s = acc.stops.get(sid);
-    if (s) nsw.stations.set(nsw.cfg.codeOf(sid), { crs: nsw.cfg.codeOf(sid), name: s.name.replace(/ Station$/, ''), lat: s.lat, lon: s.lon, country: 'au', sid });
+    if (s) nsw.stations.set(nsw.cfg.codeOf(sid), { crs: nsw.cfg.codeOf(sid), name: s.name.replace(/( Railway)? Station$/, ''), lat: s.lat, lon: s.lon, country: 'au', sid });
   }
   nsw.loadedAt = Date.now(); nsw.error = null;
 }
@@ -304,7 +305,7 @@ export function liveOf(nsw, t, now = Date.now(), base = baseOf(t, now)) {
 }
 
 const routeOf = (nsw, t) => nsw.routes.get(t.route) || {};
-const stName = (nsw, sid) => { const p = nsw.parentOf(sid); const s = nsw.stops.get(p) || nsw.stops.get(sid); return s ? s.name.replace(/ Station$/, '') : sid; };
+const stName = (nsw, sid) => { const p = nsw.parentOf(sid); const s = nsw.stops.get(p) || nsw.stops.get(sid); return s ? s.name.replace(/( Railway)? Station$/, '') : sid; };
 const platformOf = (nsw, sid) => {
   const s = nsw.stops.get(sid);
   if (!s) return null;
