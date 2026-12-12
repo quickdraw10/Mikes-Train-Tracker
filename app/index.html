@@ -27,7 +27,7 @@
     <button id="lu-btn" class="lu-btn" aria-pressed="false" aria-label="Show the London Underground only" title="London Underground">
       <svg width="26" height="26" viewBox="-3 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.6 18.4 V13.6 A7.4 8 0 0 1 16.4 13.6 V18.4" stroke-width="2.2"/><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M4.4 18.4 V13.4 Q4.4 9.3 9 9.2 Q13.6 9.3 13.6 13.4 V18.4 Z M5.6 11.9 h2.1 v2.3 h-2.6 v-1.5 Q5.1 11.9 5.6 11.9 Z M10.3 11.9 h2.1 Q12.9 11.9 12.9 12.7 v1.5 h-2.6 Z M8.3 10.6 h1.4 v3.8 h-1.4 Z M5.9 16 a0.75 0.75 0 1 0 1.5 0 a0.75 0.75 0 1 0 -1.5 0 Z M10.6 16 a0.75 0.75 0 1 0 1.5 0 a0.75 0.75 0 1 0 -1.5 0 Z"/><path d="M5.2 19.6 L3.2 22.8 M12.8 19.6 L14.8 22.8" stroke-width="1.4"/><path d="M4.5 21.2 H13.5" stroke-width="1" opacity="0.6"/></svg><span>LU</span>
     </button>
-    <button id="info-btn" class="info-btn" aria-label="About the app and headcodes">i</button>
+    <button id="info-btn" class="info-btn" aria-label="Guide">i</button>
   </header>
 
   <section id="mapview" class="mapview" aria-label="Map of trains">
@@ -41,7 +41,11 @@
         </label>
         <ul id="map-results" class="results" hidden></ul>
       </div>
-      <div id="areas" class="areas" hidden></div>
+      <div class="drops">
+        <button id="saved-btn" class="drop-btn" type="button" aria-expanded="false" aria-controls="drop-panel"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg><span>Saved</span><b id="saved-n"></b><i aria-hidden="true">▾</i></button>
+        <button id="ctry-btn" class="drop-btn" type="button" aria-expanded="false" aria-controls="drop-panel"><span class="flag" aria-hidden="true">🌍</span><span>Countries</span><b id="ctry-n"></b><i aria-hidden="true">▾</i></button>
+      </div>
+      <div id="drop-panel" class="drop-panel" hidden></div>
       <button id="map-count" class="map-count" aria-live="polite" aria-label="List the trains in view"></button>
     </div>
     <div id="sel-bar" class="sel-bar" hidden aria-live="polite"></div>
@@ -62,8 +66,88 @@
     <header class="head">
       <button class="back" id="info-back">‹ Back</button>
       <h1 id="info-title">Guide</h1>
-      <div class="sub">Reading headcodes, colours and the signal panel</div>
+      <div class="sub">How to use the app, then the detail for enthusiasts</div>
     </header>
+
+    <div class="icard">
+      <h2>Getting started</h2>
+      <ul class="dots">
+        <li><b>Map:</b> live trains, coloured by how late they are. Tap one for its journey and stops. Search a station or town at the top.</li>
+        <li><b>Find:</b> the button in the search bar finds a train the way you know it, such as "the 17:34 from Glasgow" or "York to Birmingham around 07:25", today, yesterday or tomorrow.</li>
+        <li><b>Saved ▾</b> on the map: areas you're watching. Open a station and tap <b>Watch this area</b> to add one.</li>
+        <li><b>Countries ▾</b> on the map: every country in the app. Tap one to fly there.</li>
+        <li><b>Dep/Arr Board:</b> departures and arrivals for any station in any of those countries, up to four hours ahead. Turn your phone sideways for a station-style board.</li>
+        <li><b>LU</b> (top right): London Underground lines and stations.</li>
+      </ul>
+      <p class="fine">Everything comes from each railway's own live data. Where a country doesn't publish something, such as train positions, the app leaves it out rather than guess.</p>
+    </div>
+
+    <div class="icard">
+      <h2>Countries</h2>
+      <div id="guide-countries" class="guide-countries"></div>
+    </div>
+
+    <div class="icard">
+      <h2>Colours in the app</h2>
+      <div class="key">
+        <div><span class="sw b-ok"></span><b>On time</b><span>or up to a minute late</span></div>
+        <div><span class="sw b-mid"></span><b>2–9 minutes late</b><span></span></div>
+        <div><span class="sw b-bad"></span><b>10+ minutes late</b><span>or cancelled</span></div>
+        <div><span class="sw gold-sw"></span><b>Gold</b><span>trims and stations only, never a delay</span></div>
+      </div>
+    </div>
+
+    <div class="icard">
+      <h2>Finding and following a train</h2>
+      <ul class="dots">
+        <li><b>Find a train</b> (the Find button in the map's search bar): pick the station and the time you know it by, such as the 17:34 from Glasgow, for yesterday, today or tomorrow. It finds the train even hours into its journey.</li>
+        <li>A train's page has two views. <b>Journey</b> colours each stop by how late it was there and marks where it lost or gained time. <b>Detailed</b> lists every timing point with booked working-timetable times (½ is half a minute), platform, line and each actual time, tagged <b>auto</b> (reported by the signalling) or <b>manual</b> (keyed in by staff, worth checking against the next report).</li>
+        <li>Tap a station on a train's page for its board, or a junction for its location board, and use ‹ Back to return.</li>
+        <li><b>Platforms</b> (on a station's page) shows which train is in which platform over the next two hours.</li>
+        <li><b>Junctions &amp; other locations</b> (Dep/Arr Board tab): any junction, yard or loop, with every train booked through it and what was reported there.</li>
+      </ul>
+    </div>
+
+    <div class="icard">
+      <h2>Network and Route</h2>
+      <ul class="dots">
+        <li><b>Network</b> is a wall map of the main lines. Each stretch between principal stations is lit by the average delay of the trains on it. Tap a stretch for its trains.</li>
+        <li><b>Route</b> shows one line in both directions. Tap <b>Change</b> to pick a main line or build your own, or open any train and tap <b>Make this my route</b>.</li>
+        <li>On the <b>Map</b>, tap a train to see the stations it has reported at since it started, joined up in gold. Tap it again, or its headcode in the bar, for the full details. <b>Clear map</b> removes it.</li>
+        <li>Tap the Live pill for a list of the trains in view, most late first.</li>
+        <li>Network and Route count a train on a stretch from the last place Network Rail reported it, including junctions and passing points between the stations drawn.</li>
+      </ul>
+    </div>
+
+    <div class="icard sect-h"><h2>For rail enthusiasts</h2><p class="fine">The signal panels, freight and other train types, and how British headcodes work.</p></div>
+    <div class="icard">
+      <h2>The signal panels</h2>
+      <p>Choose York, Clapham Junction or Crewe at the top of the Panel tab. Each is drawn like a signaller's IECC screen, built from Network Rail's own berth data. Each line is a platform road, with the approach sections at each end. Trains step from section to section ("berths") as the signals clear, so they jump rather than glide.</p>
+      <svg class="iecc mini" viewBox="0 0 300 70" role="img" aria-label="Example of the panel symbols">
+        <line x1="10" y1="40" x2="290" y2="40" class="tk"/>
+        <line x1="70" y1="40" x2="130" y2="40" class="i-occglow"/><line x1="70" y1="40" x2="130" y2="40" class="i-occ"/>
+        <g class="hcbox b-mid"><rect x="83" y="32.5" width="34" height="15" rx="1.5"/><text x="100" y="43.6" text-anchor="middle">1S23</text></g>
+        <line x1="128" y1="38" x2="128" y2="32" class="stem"/><circle cx="128" cy="29.5" r="2.8" class="sg on"/>
+        <line x1="200" y1="38" x2="200" y2="32" class="stem"/><circle cx="200" cy="29.5" r="2.8" class="sg off"/>
+        <line x1="250" y1="38" x2="250" y2="32" class="stem"/><circle cx="250" cy="29.5" r="2.8" class="sg unk"/>
+        <rect x="160" y="49" width="70" height="4" class="i-plat"/>
+        <text x="100" y="64" class="lbl small" text-anchor="middle">TRAIN + LIT TRACK</text>
+        <text x="200" y="20" class="lbl small" text-anchor="middle">SIGNAL OFF</text>
+        <text x="128" y="20" class="lbl small" text-anchor="middle">ON</text>
+        <text x="258" y="20" class="lbl small" text-anchor="middle">LEARNING</text>
+        <text x="195" y="64" class="lbl small" text-anchor="middle">PLATFORM</text>
+      </svg>
+      <ul class="dots">
+        <li><b>White track</b> is occupied by the train in that section.</li>
+        <li><b>Red</b> signal: on, at danger. <b>Green</b>: off, showing a proceed aspect (the feed doesn't say which). <b>Hollow</b>: not learnt yet, which fills in over the first hour.</li>
+        <li>The headcode box is coloured by delay. Tap it for the train.</li>
+      </ul>
+    </div>
+
+    <div class="icard">
+      <h2>Not just passenger trains</h2>
+      <p>The map and panel use Network Rail's own signalling and movement data, so they show everything that moves on the network: freight, light engines, empty trains, engineering and test trains, and charters. National Rail's data only covers passenger services. A small number of sensitive movements are never published.</p>
+    </div>
 
     <div class="icard">
       <h2>Reading a headcode</h2>
@@ -102,77 +186,18 @@
     </div>
 
     <div class="icard">
-      <h2>Colours in the app</h2>
-      <div class="key">
-        <div><span class="sw b-ok"></span><b>On time</b><span>or up to a minute late</span></div>
-        <div><span class="sw b-mid"></span><b>2–9 minutes late</b><span></span></div>
-        <div><span class="sw b-bad"></span><b>10+ minutes late</b><span>or cancelled</span></div>
-        <div><span class="sw gold-sw"></span><b>Gold</b><span>trims and stations only, never a delay</span></div>
-      </div>
-    </div>
-
-    <div class="icard">
-      <h2>The signal panels</h2>
-      <p>Choose York, Clapham Junction or Crewe at the top of the Panel tab. Each is drawn like a signaller's IECC screen, built from Network Rail's own berth data. Each line is a platform road, with the approach sections at each end. Trains step from section to section ("berths") as the signals clear, so they jump rather than glide.</p>
-      <svg class="iecc mini" viewBox="0 0 300 70" role="img" aria-label="Example of the panel symbols">
-        <line x1="10" y1="40" x2="290" y2="40" class="tk"/>
-        <line x1="70" y1="40" x2="130" y2="40" class="i-occglow"/><line x1="70" y1="40" x2="130" y2="40" class="i-occ"/>
-        <g class="hcbox b-mid"><rect x="83" y="32.5" width="34" height="15" rx="1.5"/><text x="100" y="43.6" text-anchor="middle">1S23</text></g>
-        <line x1="128" y1="38" x2="128" y2="32" class="stem"/><circle cx="128" cy="29.5" r="2.8" class="sg on"/>
-        <line x1="200" y1="38" x2="200" y2="32" class="stem"/><circle cx="200" cy="29.5" r="2.8" class="sg off"/>
-        <line x1="250" y1="38" x2="250" y2="32" class="stem"/><circle cx="250" cy="29.5" r="2.8" class="sg unk"/>
-        <rect x="160" y="49" width="70" height="4" class="i-plat"/>
-        <text x="100" y="64" class="lbl small" text-anchor="middle">TRAIN + LIT TRACK</text>
-        <text x="200" y="20" class="lbl small" text-anchor="middle">SIGNAL OFF</text>
-        <text x="128" y="20" class="lbl small" text-anchor="middle">ON</text>
-        <text x="258" y="20" class="lbl small" text-anchor="middle">LEARNING</text>
-        <text x="195" y="64" class="lbl small" text-anchor="middle">PLATFORM</text>
-      </svg>
-      <ul class="dots">
-        <li><b>White track</b> is occupied by the train in that section.</li>
-        <li><b>Red</b> signal: on, at danger. <b>Green</b>: off, showing a proceed aspect (the feed doesn't say which). <b>Hollow</b>: not learnt yet, which fills in over the first hour.</li>
-        <li>The headcode box is coloured by delay. Tap it for the train.</li>
-      </ul>
-    </div>
-
-    <div class="icard">
-      <h2>Network and Route</h2>
-      <ul class="dots">
-        <li><b>Network</b> is a wall map of the main lines. Each stretch between principal stations is lit by the average delay of the trains on it. Tap a stretch for its trains.</li>
-        <li><b>Route</b> shows one line in both directions. Tap <b>Change</b> to pick a main line or build your own, or open any train and tap <b>Make this my route</b>.</li>
-        <li>On the <b>Map</b>, tap a train to see the stations it has reported at since it started, joined up in gold. Tap it again, or its headcode in the bar, for the full details. <b>Clear map</b> removes it.</li>
-        <li>Tap the Live pill for a list of the trains in view, most late first.</li>
-        <li>Network and Route count a train on a stretch from the last place Network Rail reported it, including junctions and passing points between the stations drawn.</li>
-      </ul>
-    </div>
-
-    <div class="icard">
-      <h2>Finding and following a train</h2>
-      <ul class="dots">
-        <li><b>Find a train</b> (Dep/Arr Board tab): pick the station and the time you know it by, such as the 17:34 from Glasgow, for yesterday, today or tomorrow. It finds the train even hours into its journey.</li>
-        <li>A train's page has two views. <b>Journey</b> colours each stop by how late it was there and marks where it lost or gained time. <b>Detailed</b> lists every timing point with booked working-timetable times (½ is half a minute), platform, line and each actual time, tagged <b>auto</b> (reported by the signalling) or <b>manual</b> (keyed in by staff, worth checking against the next report).</li>
-        <li>Tap a station on a train's page for its board, or a junction for its location board, and use ‹ Back to return.</li>
-        <li><b>Platforms</b> (on a station's page) shows which train is in which platform over the next two hours.</li>
-        <li><b>Junctions &amp; other locations</b> (Dep/Arr Board tab): any junction, yard or loop, with every train booked through it and what was reported there.</li>
-      </ul>
-    </div>
-
-    <div class="icard">
-      <h2>Not just passenger trains</h2>
-      <p>The map and panel use Network Rail's own signalling and movement data, so they show everything that moves on the network: freight, light engines, empty trains, engineering and test trains, and charters. National Rail's data only covers passenger services. A small number of sensitive movements are never published.</p>
-    </div>
-
-    <div class="icard">
       <h2>Where the data comes from</h2>
       <ul class="dots">
         <li><b>Signalling (TD):</b> which section every train is in, and signal states. Network Rail.</li>
         <li><b>Train movements (TRUST):</b> times at each timing point and how late. Network Rail.</li>
         <li><b>Timetable:</b> origins, destinations and planned stops. Network Rail.</li>
         <li><b>Station boards:</b> National Rail, via the Rail Data Marketplace.</li>
-        <li><b>Map:</b> © OpenStreetMap contributors. <b>Stations:</b> uk-railway-stations, ODbL.</li>
+        <li><b>Ireland:</b> Iarnród Éireann. <b>Eurostar:</b> Eurostar open data. <b>Netherlands:</b> NS. <b>Germany:</b> Deutsche Bahn (OpenBoards); stations from Trainline's open station list, ODbL. <b>Spain:</b> Renfe open data. <b>Sweden:</b> Trafikverket, CC0. <b>Finland:</b> Fintraffic / digitraffic.fi, CC BY 4.0. <b>London Underground:</b> Transport for London.</li>
+        <li><b>Map:</b> OpenFreeMap, © OpenMapTiles, © OpenStreetMap contributors; zoomed-out railways from Natural Earth. <b>British stations:</b> uk-railway-stations, ODbL.</li>
       </ul>
       <p class="fine">Contains information of Network Rail Infrastructure Limited licensed under the Open Government Licence. Departure and arrival information: National Rail.</p>
     </div>
+
   </section>
   <section id="netview" class="page" hidden aria-label="Network wall map"></section>
   <section id="boardsview" class="page" hidden></section>

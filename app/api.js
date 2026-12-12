@@ -119,3 +119,6 @@ export async function tflStatus() {
   if (mode !== 'server') return null;
   return get('/api/tfl-status').catch(() => null);
 }
+
+// which countries are running: { gb: true, nl: true, ... }
+export const countries = () => get('/api/countries');

@@ -724,3 +724,46 @@ button.dl-row.link { cursor: pointer; }
 /* replacement buses on boards */
 .bus-ico { vertical-align: -2px; margin-right: 5px; color: var(--trim); }
 .bus-tag { display: block; width: fit-content; margin: 3px 0 2px; padding: 1px 7px; border-radius: 6px; font-size: 0.72rem; font-weight: 700; color: var(--trim); border: 1px solid var(--trim); }
+
+/* ---- Map: Saved and Countries dropdowns ---- */
+.drops { display: flex; gap: 8px; }
+.drop-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px 0 11px; border: 0; border-radius: 18px; background: var(--navy); color: #FFFFFF;
+  font: 600 13px/1 inherit; font-family: inherit; box-shadow: inset 0 0 0 1.5px var(--trim), 0 4px 12px rgba(0,0,0,0.35); cursor: pointer; }
+.drop-btn svg { color: var(--trim); }
+.drop-btn b { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--trim); color: var(--navy); font-size: 11px; line-height: 18px; text-align: center; }
+.drop-btn b:empty { display: none; }
+.drop-btn i { font-style: normal; font-size: 10px; opacity: 0.8; transition: transform 0.15s; }
+.drop-btn[aria-expanded="true"] i { transform: rotate(180deg); }
+.drop-btn[aria-expanded="true"] { background: #1a3366; }
+.drop-panel { max-height: min(62vh, 520px); overflow-y: auto; border-radius: 16px; background: var(--card, #161a22); box-shadow: 0 12px 32px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(255,255,255,0.08); padding: 6px 0; }
+.drop-panel[hidden] { display: none; }
+.drop-h { padding: 8px 16px 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text2); }
+.drop-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 16px; border: 0; background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; border-top: 1px solid var(--line); }
+.drop-row:active { background: rgba(255,255,255,0.05); }
+.drop-row.off { opacity: 0.5; cursor: default; }
+.drop-ico { color: var(--trim); font-size: 16px; width: 26px; text-align: center; }
+.drop-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.drop-txt b { font-size: 15px; }
+.drop-txt small { display: flex; flex-wrap: wrap; gap: 4px; font-size: 11.5px; color: var(--text2); }
+.flag { font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; line-height: 1; }
+.flag.big { font-size: 26px; width: 30px; text-align: center; }
+.op-pill { padding: 2px 7px; border-radius: 6px; background: var(--line); color: var(--text); font-weight: 600; }
+.tag { padding: 1px 7px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.14); }
+.tag.on { border-color: var(--trim); color: var(--trim); }
+.tag.warn { border-color: #ff8a3d; color: #ff8a3d; }
+.drop-empty { margin: 6px 16px 8px; font-size: 12.5px; color: var(--text2); }
+
+/* ---- Boards page: the countries you can search ---- */
+.cty-line { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-top: 10px; }
+.cty { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 10px; background: var(--card); font-size: 12.5px; font-weight: 600; }
+.cty .flag { font-size: 15px; }
+
+/* Guide: countries card, and the enthusiasts section heading */
+.guide-countries { display: flex; flex-direction: column; gap: 10px; }
+.gc-row { display: flex; gap: 12px; align-items: flex-start; }
+.gc-row b { display: block; }
+.gc-row small { display: block; color: var(--text2); font-size: 12.5px; margin-top: 2px; }
+.icard.sect-h { background: none; box-shadow: none; padding-bottom: 0; }
+.icard.sect-h h2 { color: var(--trim); }
+
+body.drop-open .map-buttons { visibility: hidden; }

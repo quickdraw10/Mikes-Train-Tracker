@@ -1,10 +1,16 @@
 // The Boards tab: departures and arrivals for any station. Search by name or
 // code, use "Near me", or pick a saved station. Refreshes every minute.
 
+import { countryLine } from './countries.js';
+
 import * as api from './api.js';
 import { BY_CRS, nearest, searchStations } from './geo.js';
 import { esc, loadList, saveList, toast, boardHTML, luBoardHTML } from './ui.js';
 import { trainSheet, boardTrain, locationSheet } from './mapview.js';
+
+// which countries are running (from the server), for the 'Search stations in' line
+let liveCountries = null;
+api.countries().then((c) => { liveCountries = c; }).catch(() => {});
 
 const STATIONS_KEY = 'mtt.stations';
 const $root = document.getElementById('boardsview');
@@ -164,7 +170,8 @@ function render() {
     $root.classList.remove('lu');
     const saved = loadList(STATIONS_KEY);
     $root.innerHTML = `
-      <header class="head"><h1>Station boards</h1><div class="sub">Departures and arrivals for any station. To find a particular train, use Find in the map's search bar.</div></header>
+      <header class="head"><h1>Station boards</h1><div class="sub">Departures and arrivals for any station. To find a particular train, use Find in the map's search bar.</div>
+        <div class="sub cty-intro">Search stations in:</div><div class="cty-line">${countryLine(liveCountries)}</div></header>
       <div class="search-block">
         <label class="search" for="b-q">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>

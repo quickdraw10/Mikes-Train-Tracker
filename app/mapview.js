@@ -9,6 +9,7 @@ import { BY_CRS, nearest, searchStations } from './geo.js';
 import { routeFromStops } from './route.js';
 import { statusSheet } from './tflstatus.js';
 import { findTrainSheet } from './findsheet.js';
+import { COUNTRIES } from './countries.js';
 import { opBadge, esc, hhmm, lateText, shortLate, bandOf, openSheet, updateSheet, sheetOpen, closeCustomSheet, loadList, saveList, toast, boardHTML, luBoardHTML, textOn } from './ui.js';
 
 const AREAS_KEY = 'mtt.areas';
@@ -865,19 +866,55 @@ function watchArea(st) {
   drawAreas();
 }
 
-function drawAreas() {
-  const el = document.getElementById('areas');
-  const list = loadList(AREAS_KEY);
-  el.innerHTML = list.map((a) => `<button class="area-chip" data-crs="${esc(a.crs)}">${esc(a.name)}</button>`).join('');
-  el.hidden = !list.length;
+// ---------- the map's two dropdowns: saved areas, and the countries in the app ----------
+let openDrop = null;      // 'saved' | 'ctry' | null
+let liveCountries = null; // which countries are running (from the server)
+const dropPanel = document.getElementById('drop-panel');
+function dropHTML() {
+  if (openDrop === 'saved') {
+    const list = loadList(AREAS_KEY);
+    return `<div class="drop-h">Saved areas</div>` + (list.length
+      ? list.map((a) => `<button class="drop-row" data-area="${esc(a.crs)}"><span class="drop-ico">★</span><span class="drop-txt"><b>${esc(a.name)}</b><small>Trains moving within 15 km</small></span><span class="mins">›</span></button>`).join('')
+      : '<p class="drop-empty">Nothing saved yet. Open a station on the map and tap <b>Watch this area</b> to keep it here.</p>');
+  }
+  if (openDrop === 'ctry') {
+    return `<div class="drop-h">Countries in the app</div>` + COUNTRIES.map((c) => {
+      const on = !liveCountries || liveCountries[c.id] !== false;
+      return `<button class="drop-row${on ? '' : ' off'}" data-ctry="${c.id}"${on ? '' : ' disabled'}><span class="flag big" aria-hidden="true">${c.flag}</span>
+        <span class="drop-txt"><b>${esc(c.name)}</b><small>${c.operators.map((o) => `<span class="op-pill">${esc(o)}</span>`).join('')}</small>
+        <small class="drop-tags">${c.map ? '<span class="tag on">Trains on map</span>' : '<span class="tag">No positions published</span>'}<span class="tag on">Live boards</span>${c.extra ? `<span class="tag">${esc(c.extra)}</span>` : ''}${on ? '' : '<span class="tag warn">Not connected</span>'}</small></span><span class="mins">›</span></button>`;
+    }).join('') + '<p class="drop-empty">Trains appear on the map only where the country publishes real positions.</p>';
+  }
+  return '';
 }
-
-document.getElementById('areas').addEventListener('click', (e) => {
-  const b = e.target.closest('.area-chip');
-  if (!b) return;
-  const a = loadList(AREAS_KEY).find((x) => x.crs === b.dataset.crs);
-  if (a) openArea(a);
+function renderDrop() {
+  dropPanel.innerHTML = dropHTML();
+  dropPanel.hidden = !openDrop;
+  document.body.classList.toggle('drop-open', Boolean(openDrop)); // map buttons step aside while a list is open
+  document.getElementById('saved-btn').setAttribute('aria-expanded', String(openDrop === 'saved'));
+  document.getElementById('ctry-btn').setAttribute('aria-expanded', String(openDrop === 'ctry'));
+}
+function drawAreas() {
+  const n = loadList(AREAS_KEY).length;
+  document.getElementById('saved-n').textContent = n ? String(n) : '';
+  const live = liveCountries ? COUNTRIES.filter((c) => liveCountries[c.id] !== false).length : COUNTRIES.length;
+  document.getElementById('ctry-n').textContent = String(live);
+  if (openDrop) renderDrop();
+}
+const toggleDrop = (which) => { openDrop = openDrop === which ? null : which; renderDrop(); };
+document.getElementById('saved-btn').addEventListener('click', (e) => { e.stopPropagation(); toggleDrop('saved'); });
+document.getElementById('ctry-btn').addEventListener('click', (e) => {
+  e.stopPropagation(); toggleDrop('ctry');
+  api.countries().then((c) => { liveCountries = c; drawAreas(); }).catch(() => {});
 });
+dropPanel.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const a = e.target.closest('[data-area]'), c = e.target.closest('[data-ctry]');
+  if (a) { const x = loadList(AREAS_KEY).find((y) => y.crs === a.dataset.area); openDrop = null; renderDrop(); if (x) openArea(x); }
+  if (c) { const x = COUNTRIES.find((y) => y.id === c.dataset.ctry); openDrop = null; renderDrop(); if (x) map.flyToBounds(x.bounds, { duration: 0.9 }); }
+});
+document.addEventListener('click', () => { if (openDrop) { openDrop = null; renderDrop(); } });
+api.countries().then((c) => { liveCountries = c; drawAreas(); }).catch(() => {});
 
 async function openArea(a) {
   map.flyTo([a.lat, a.lon], 12, { duration: 0.8 });

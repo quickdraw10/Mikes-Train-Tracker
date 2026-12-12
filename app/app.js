@@ -2,6 +2,7 @@
 // Gets live updates from the data service; if it can't reach one,
 // it runs demo trains in the browser so there's always something to see.
 
+import { COUNTRIES } from './countries.js';
 import { API_BASE } from './config.js';
 import { buildView, band } from './model.js';
 import { createSim } from './sim.js';
@@ -529,7 +530,16 @@ function switchTab(tab) {
   }
 }
 
-document.getElementById('info-btn').addEventListener('click', () => switchTab('info'));
+document.getElementById('info-btn').addEventListener('click', () => { fillGuideCountries(); switchTab('info'); });
+
+// The guide's Countries card, from the same list as the map's Countries dropdown
+function fillGuideCountries() {
+  const el = document.getElementById('guide-countries');
+  if (!el || el.dataset.done) return;
+  el.dataset.done = '1';
+  el.innerHTML = COUNTRIES.map((c) => `<div class="gc-row"><span class="flag big" aria-hidden="true">${c.flag}</span><div><b>${c.name}</b><small>${c.operators.join(', ')}</small>
+    <small>${c.map ? 'Trains on the map, live boards' : 'Live boards (no train positions published)'}${c.extra ? ' · ' + c.extra : ''}</small></div></div>`).join('');
+}
 document.getElementById('info-back').addEventListener('click', () => switchTab(ui.lastTab || 'map'));
 
 document.querySelector('.tabs').addEventListener('click', (e) => {
