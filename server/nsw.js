@@ -57,3 +57,330 @@ export async function nswProbe() {
   cache = { at: Date.now(), out };
   return out;
 }
+
+// ------------------------------------------------------------------ the NSW layer
+// Two timetables: "sydneytrains" (Sydney Trains plus the Intercity trains) and "nswtrains" (NSW
+// TrainLink regional trains, which also has coaches: those are left out). Station codes: "NSW" +
+// the station's stop id (NSW200060 = Central). Train ids: "nsw:<trip id>". Times are Sydney time.
+// Live: Sydney Trains positions, trip updates (delays, cancellations, skipped stops) and alerts.
+
+import { Unzip, UnzipInflate, DecodeUTF8 } from 'fflate';
+
+export const NSW_CREDIT = 'Transport for NSW Open Data (CC BY 4.0)';
+const NSW_TZ = 'Australia/Sydney';
+const RAIL_TYPES = new Set(['2', '100', '101', '102', '103', '106', '109']);
+export const nswDate = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: NSW_TZ });
+const hm = (sec) => { const m = Math.floor(sec / 60); return `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+const secsOf = (t) => { const m = /^\s*(\d+):(\d\d):(\d\d)/.exec(t || ''); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : null; };
+const clockOf = (ms) => new Date(ms).toLocaleTimeString('en-GB', { timeZone: NSW_TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+// GTFS times count from noon minus 12 hours, which is midnight except on clock-change days
+export function noonMinus12(ymd) {
+  const guess = Date.parse(ymd + 'T12:00:00Z');
+  const t = new Date(guess).toLocaleString('en-US', { timeZone: NSW_TZ, hour12: false, hour: '2-digit', minute: '2-digit', day: '2-digit' });
+  const m = /(\d+),?\s+(\d+):(\d+)/.exec(t);
+  const day = +m[1], h = +m[2] % 24, mi = +m[3];
+  const utcDay = new Date(guess).getUTCDate();
+  const offMin = (day - utcDay) * 1440 + (h - 12) * 60 + mi; // Sydney is ahead of UTC
+  return guess - offMin * 60000 - 12 * 3600000;
+}
+export const splitCsv = (line) => {
+  const out = []; let cur = '', q = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (q) { if (c === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+    else if (c === '"') q = true; else if (c === ',') { out.push(cur.trim()); cur = ''; } else cur += c;
+  }
+  out.push(cur.trim());
+  return out;
+};
+const firstField = (line) => { const i = line.indexOf(','); return (i < 0 ? line : line.slice(0, i)).replace(/"/g, '').trim(); };
+
+export async function streamZip(buf, handlers) {
+  const done = [];
+  const unzip = new Unzip();
+  unzip.register(UnzipInflate);
+  unzip.onfile = (file) => {
+    const h = handlers[file.name];
+    if (!h) return;
+    let header = null, rest = '';
+    const dec = new DecodeUTF8((text, final) => {
+      const lines = (rest + text).split(/\r?\n/);
+      rest = final ? '' : lines.pop();
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        if (!header) { header = splitCsv(line.replace(/^﻿/, '')); continue; }
+        if (h.want && !h.want(firstField(line))) continue;
+        const c = splitCsv(line);
+        const row = {};
+        header.forEach((k, i) => { row[k] = c[i]; });
+        h(row);
+      }
+    });
+    done.push(new Promise((resolve, reject) => { file.ondata = (err, chunk, final) => { if (err) return reject(err); dec.push(chunk, final); if (final) resolve(); }; }));
+    file.start();
+  };
+  const STEP = 1 << 16;
+  for (let i = 0; i < buf.length; i += STEP) {
+    unzip.push(buf.subarray(i, Math.min(buf.length, i + STEP)), i + STEP >= buf.length);
+    if ((i / STEP) % 16 === 15) await new Promise((r) => setImmediate(r));
+  }
+  await Promise.all(done);
+}
+
+export function createNsw() {
+  return { stations: new Map(), stops: new Map(), parentOf: new Map(), routes: new Map(), trips: new Map(), byStation: new Map(), cats: new Map(), dates: [],
+    positions: new Map(), updates: new Map(), alerts: [], loadedAt: 0, rtAt: 0, error: null, rtError: null, feeds: {} };
+}
+
+// Read one timetable zip into the store (rail trips running yesterday, today or tomorrow)
+export async function readNswZip(nsw, buf, dates, acc) {
+  const DOW = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const dowOf = (ymd) => DOW[new Date(ymd + 'T12:00:00Z').getUTCDay()];
+  const services = new Map(), railRoutes = new Set(), pending = [];
+  const addTrip = (r) => {
+    if (!railRoutes.has(r.route_id) || /^empty/i.test(r.trip_headsign || '')) return;
+    const on = services.get(r.service_id);
+    if (!on || !on.size) return;
+    acc.trips.set(r.trip_id, { id: r.trip_id, route: r.route_id, on: [...on].sort(), headsign: r.trip_headsign || '', short: r.trip_short_name || '', cat: r.vehicle_category_id || null, stops: [] });
+  };
+  await streamZip(buf, {
+    'stops.txt': (r) => {
+      const lat = +r.stop_lat, lon = +r.stop_lon;
+      if (!r.stop_id || !Number.isFinite(lat)) return;
+      acc.stops.set(r.stop_id, { name: r.stop_name, lat, lon, parent: r.parent_station || null, type: r.location_type || '0', platform: r.platform_code || null });
+    },
+    'routes.txt': (r) => { if (RAIL_TYPES.has(r.route_type)) { railRoutes.add(r.route_id); acc.routes.set(r.route_id, { short: r.route_short_name, long: r.route_long_name, desc: r.route_desc, color: r.route_color ? '#' + r.route_color : null, agency: r.agency_id }); } },
+    'calendar.txt': (r) => {
+      const on = new Set(dates.filter((d) => { const ymd = d.replace(/-/g, ''); return ymd >= r.start_date && ymd <= r.end_date && r[dowOf(d)] === '1'; }));
+      services.set(r.service_id, on);
+    },
+    'calendar_dates.txt': (r) => pending.push(r),
+    'vehicle_categories.txt': (r) => acc.cats.set(r.vehicle_category_id, r.vehicle_category_name),
+    'trips.txt': (r) => pending.push(['trip', r])
+  });
+  // exceptions after the calendar, trips after both (whatever order the zip had them in)
+  for (const r of pending) if (!Array.isArray(r)) {
+    const d = `${r.date.slice(0, 4)}-${r.date.slice(4, 6)}-${r.date.slice(6, 8)}`;
+    if (!dates.includes(d)) continue;
+    if (!services.has(r.service_id)) services.set(r.service_id, new Set());
+    if (r.exception_type === '1') services.get(r.service_id).add(d); else services.get(r.service_id).delete(d);
+  }
+  for (const r of pending) if (Array.isArray(r)) addTrip(r[1]);
+  pending.length = 0;
+  await streamZip(buf, {
+    'stop_times.txt': Object.assign((r) => {
+      const t = acc.trips.get(r.trip_id);
+      if (!t) return;
+      t.stops.push([r.stop_id, secsOf(r.arrival_time), secsOf(r.departure_time), +r.stop_sequence, r.pickup_type === '1' && r.drop_off_type === '1']);
+    }, { want: (tripId) => acc.trips.has(tripId) })
+  });
+}
+
+export function finishNsw(nsw, acc, dates) {
+  const parentOf = (sid) => { const s = acc.stops.get(sid); return s && s.parent && acc.stops.has(s.parent) ? s.parent : sid; };
+  const byStation = new Map();
+  for (const t of acc.trips.values()) {
+    // stops the train only runs through (no pick-up or set-down) aren't calls
+    t.stops = t.stops.filter((s) => !s[4]).sort((a, b) => a[3] - b[3]);
+    if (t.stops.length < 2) { acc.trips.delete(t.id); continue; }
+    t.stops.forEach(([sid], i) => { const p = parentOf(sid); if (!byStation.has(p)) byStation.set(p, []); byStation.get(p).push([t.id, i]); });
+  }
+  nsw.stops = acc.stops; nsw.routes = acc.routes; nsw.trips = acc.trips; nsw.cats = acc.cats; nsw.byStation = byStation; nsw.dates = dates;
+  nsw.parentOf = parentOf;
+  nsw.stations = new Map();
+  for (const sid of byStation.keys()) {
+    const s = acc.stops.get(sid);
+    if (s) nsw.stations.set('NSW' + sid, { crs: 'NSW' + sid, name: s.name.replace(/ Station$/, ''), lat: s.lat, lon: s.lon, country: 'au', sid });
+  }
+  nsw.loadedAt = Date.now(); nsw.error = null;
+}
+
+export async function loadNsw(nsw, now = Date.now()) {
+  const dates = [-1, 0, 1].map((d) => nswDate(now + d * 86400000));
+  const acc = { stops: new Map(), routes: new Map(), trips: new Map(), cats: new Map() };
+  for (const p of ['/v1/gtfs/schedule/sydneytrains', '/v1/gtfs/schedule/nswtrains']) {
+    const buf = await nswRaw(p, 300000);
+    await readNswZip(nsw, buf, dates, acc);
+  }
+  if (!acc.trips.size) throw new Error('Transport for NSW timetable had no trains for these dates');
+  finishNsw(nsw, acc, dates);
+  return { stations: nsw.stations.size, trips: nsw.trips.size };
+}
+
+// ---- live ----
+export function applyNswRt(nsw, { vp = [], tu = [], al = null }, now = Date.now()) {
+  const positions = new Map();
+  for (const f of vp) for (const e of (f && f.entity) || []) {
+    const v = e.vehicle;
+    if (!v || !v.position || !v.trip || !v.trip.tripId || !nsw.trips.has(v.trip.tripId)) continue;
+    positions.set(v.trip.tripId, { lat: v.position.latitude, lon: v.position.longitude, ts: (v.timestamp || 0) * 1000, seq: v.currentStopSequence || null,
+      status: v.currentStatus || null, occ: v.occupancyStatus || null, speed: v.position.speed != null ? v.position.speed : null });
+  }
+  const updates = new Map();
+  for (const f of tu) for (const e of (f && f.entity) || []) {
+    const t = e.tripUpdate;
+    if (!t || !t.trip || !nsw.trips.has(t.trip.tripId)) continue;
+    updates.set(t.trip.tripId, {
+      cancelled: t.trip.scheduleRelationship === 'CANCELED', ts: (t.timestamp || 0) * 1000,
+      stus: (t.stopTimeUpdate || []).map((s) => ({ stopId: s.stopId, seq: s.stopSequence || null, skipped: s.scheduleRelationship === 'SKIPPED',
+        arrDelay: s.arrival && s.arrival.delay != null ? s.arrival.delay : null, depDelay: s.departure && s.departure.delay != null ? s.departure.delay : null,
+        arrTime: s.arrival && s.arrival.time ? s.arrival.time * 1000 : null, depTime: s.departure && s.departure.time ? s.departure.time * 1000 : null }))
+    });
+  }
+  if (vp.length) nsw.positions = positions;
+  if (tu.length) nsw.updates = updates;
+  if (al) nsw.alerts = ((al && al.entity) || []).map((e) => e.alert).filter(Boolean).filter((a) => !(a.activePeriod || []).length || a.activePeriod.some((p) => (!p.start || p.start * 1000 <= now + 4 * 3600000) && (!p.end || p.end * 1000 >= now))).map((a) => ({
+    routes: new Set((a.informedEntity || []).map((x) => x.routeId).filter(Boolean)), stops: new Set((a.informedEntity || []).map((x) => x.stopId).filter(Boolean)),
+    text: ((a.headerText && a.headerText.translation) || []).filter((x) => x.language !== 'en/html').map((x) => x.text)[0] || null
+  })).filter((a) => a.text);
+  nsw.rtAt = now; nsw.rtError = null;
+}
+export async function pollNswRt(nsw) {
+  const get = (p) => nswFeed(p).then((f) => { nsw.feeds[p] = null; return f; }).catch((e) => { nsw.feeds[p] = e.message; return null; });
+  const [v1, v2, t1, t2, al] = await Promise.all(['/v2/gtfs/vehiclepos/sydneytrains', '/v1/gtfs/vehiclepos/nswtrains', '/v2/gtfs/realtime/sydneytrains', '/v1/gtfs/realtime/nswtrains', '/v2/gtfs/alerts/sydneytrains'].map(get));
+  if (!v1 && !t1) throw new Error(nsw.feeds['/v2/gtfs/realtime/sydneytrains'] || 'Sydney Trains live feed unavailable');
+  applyNswRt(nsw, { vp: [v1, v2].filter(Boolean), tu: [t1, t2].filter(Boolean), al });
+}
+
+// The live picture for one trip: per stop, the delay that applies (GTFS-Realtime: a stop's delay
+// carries on to the stops after it until another stop says otherwise), and which stops are behind it.
+// which day's run of a trip is the current one (a trip id can run on several of the loaded days)
+export function baseOf(t, now = Date.now()) {
+  const first = t.stops[0][2] ?? t.stops[0][1], last = t.stops[t.stops.length - 1][1] ?? t.stops[t.stops.length - 1][2];
+  for (const d of t.on) { const b = noonMinus12(d); if (now >= b + first * 1000 - 3 * 3600000 && now <= b + last * 1000 + 3 * 3600000) return b; }
+  return noonMinus12(t.on.includes(nswDate(now)) ? nswDate(now) : t.on[0]);
+}
+export function liveOf(nsw, t, now = Date.now(), base = baseOf(t, now)) {
+  const u = nsw.updates.get(t.id);
+  const p = nsw.positions.get(t.id);
+  const fresh = p && now - p.ts < 3 * 60000 ? p : null;
+  const n = t.stops.length;
+  const per = new Array(n).fill(null);
+  const skipped = new Array(n).fill(false);
+  let firstIdx = -1;
+  if (u && !u.cancelled) {
+    let carry = null;
+    const idxOf = (s) => { if (s.seq != null) { const i = t.stops.findIndex((x) => x[3] === s.seq); if (i >= 0) return i; } return t.stops.findIndex((x) => x[0] === s.stopId); };
+    const at = new Map();
+    for (const s of u.stus) { const i = idxOf(s); if (i >= 0) at.set(i, s); }
+    for (let i = 0; i < n; i++) {
+      const s = at.get(i);
+      if (s) {
+        if (firstIdx < 0) firstIdx = i;
+        skipped[i] = s.skipped;
+        const d = s.arrDelay ?? s.depDelay;
+        if (d != null && !s.skipped) carry = { arr: s.arrDelay ?? s.depDelay, dep: s.depDelay ?? s.arrDelay };
+      }
+      if (firstIdx >= 0) per[i] = carry;
+    }
+  }
+  // which stops are behind the train: the position's stop sequence, else the stops before the first update
+  let behind = -1;
+  if (fresh && fresh.seq != null) { const i = t.stops.findIndex((x) => x[3] === fresh.seq); if (i >= 0) behind = i - 1; }
+  // (only once that earlier stop's time has gone, in case the feed simply skipped unchanged stops)
+  else if (firstIdx > 0) {
+    const prev = t.stops[firstIdx - 1], ps = prev[2] ?? prev[1];
+    if (ps != null && base + ps * 1000 < now) behind = firstIdx - 1;
+  }
+  return { live: Boolean(u && (u.cancelled || firstIdx >= 0)), cancelled: Boolean(u && u.cancelled), per, skipped, behind, pos: fresh, upd: u };
+}
+
+const routeOf = (nsw, t) => nsw.routes.get(t.route) || {};
+const stName = (nsw, sid) => { const p = nsw.parentOf(sid); const s = nsw.stops.get(p) || nsw.stops.get(sid); return s ? s.name.replace(/ Station$/, '') : sid; };
+const platformOf = (nsw, sid) => {
+  const s = nsw.stops.get(sid);
+  if (!s) return null;
+  if (s.platform) return s.platform;
+  const m = /Platform\s+(\S+)$/i.exec(s.name);
+  return m ? m[1] : null;
+};
+const lineName = (nsw, t) => { const r = routeOf(nsw, t); return r.short || (r.agency === 'NSWTTLT' ? 'NSW TrainLink' : ''); };
+const operatorOf = (nsw, t) => { const r = routeOf(nsw, t); return r.agency === 'SydneyTrains' ? 'Sydney Trains' : r.agency === 'NSWTrains' || r.agency === 'NSWTICT' ? 'NSW TrainLink Intercity' : 'NSW TrainLink'; };
+const OCC = { EMPTY: 'empty', MANY_SEATS_AVAILABLE: 'plenty of seats', FEW_SEATS_AVAILABLE: 'few seats', STANDING_ROOM_ONLY: 'standing room only', CRUSHED_STANDING_ROOM_ONLY: 'very crowded', FULL: 'full' };
+
+export function nswTrainsIn(nsw, box, now = Date.now()) {
+  const out = [];
+  for (const [tripId, p] of nsw.positions) {
+    if (now - p.ts > 3 * 60000) continue; // only positions reported in the last 3 minutes
+    if (p.lat < box.s || p.lat > box.n || p.lon < box.w || p.lon > box.e) continue;
+    const t = nsw.trips.get(tripId);
+    const L = liveOf(nsw, t, now);
+    const nextI = L.behind + 1 < t.stops.length ? L.behind + 1 : null;
+    const d = nextI != null && L.per[nextI] ? Math.round(L.per[nextI].arr / 60) : null;
+    out.push({ id: `nsw:${tripId}`, code: lineName(nsw, t), lat: p.lat, lon: p.lon, delay: d, cancelled: L.cancelled, band: null, toc: operatorOf(nsw, t), tocCode: null,
+      origin: stName(nsw, t.stops[0][0]), dest: stName(nsw, t.stops[t.stops.length - 1][0]), next: nextI != null ? stName(nsw, t.stops[nextI][0]) : null,
+      lastEvent: null, last: null, lineColor: routeOf(nsw, t).color, country: 'au' });
+  }
+  return out;
+}
+
+export function nswBoard(nsw, code, type = 'dep', now = Date.now()) {
+  const st = nsw.stations.get(code);
+  if (!st) return { error: 'Unknown NSW station.' };
+  const services = [];
+  const routes = new Set();
+  for (const [tripId, i] of nsw.byStation.get(st.sid) || []) {
+    const t = nsw.trips.get(tripId);
+    if (type === 'dep' ? i === t.stops.length - 1 : i === 0) continue;
+    const [sid, arr, dep] = t.stops[i];
+    const secs = type === 'dep' ? dep ?? arr : arr ?? dep;
+    if (secs == null) continue;
+    const ymd = t.on.find((d) => { const at = noonMinus12(d) + secs * 1000; return at > now - 3 * 3600000 && at < now + 5 * 3600000; });
+    if (!ymd) continue;
+    const at = noonMinus12(ymd) + secs * 1000;
+    const L = noonMinus12(ymd) === baseOf(t, now) ? liveOf(nsw, t, now, noonMinus12(ymd)) : { live: false, per: [], skipped: [], behind: -1 };
+    const dl = L.per[i] ? (type === 'dep' ? L.per[i].dep : L.per[i].arr) : null;
+    const gone = L.behind >= i;
+    const shown = at + (dl || 0) * 1000;
+    if (shown < now - 10 * 60000 || at > now + 4 * 3600000) continue;
+    const cancelled = Boolean(L.cancelled || L.skipped[i]);
+    routes.add(t.route);
+    services.push({ _t: at, id: `nsw:${tripId}`, headcode: lineName(nsw, t), booked: hm(secs),
+      expected: cancelled ? 'Cancelled' : dl == null ? (gone && L.live ? 'Departed' : null) : dl >= 60 ? clockOf(at + dl * 1000) : 'On time',
+      delay: dl == null ? null : Math.round(dl / 60), cancelled, noLive: dl == null && !cancelled, departed: gone,
+      place: type === 'dep' ? stName(nsw, t.stops[t.stops.length - 1][0]) : stName(nsw, t.stops[0][0]),
+      platform: platformOf(nsw, sid), toc: operatorOf(nsw, t), tocCode: null, lineColor: routeOf(nsw, t).color,
+      calls: type === 'dep' ? t.stops.slice(i + 1).map(([s, a]) => ({ name: stName(nsw, s), time: a != null ? hm(a) : null })) : null,
+      reason: L.skipped && L.skipped[i] && !L.cancelled ? 'Not stopping here' : null });
+  }
+  services.sort((a, b) => a._t - b._t);
+  const messages = [...new Set(nsw.alerts.filter((a) => [...a.routes].some((r) => routes.has(r)) || a.stops.has(st.sid)).map((a) => a.text))].slice(0, 4);
+  return { mode: 'live', source: 'tfnsw', crs: code, name: st.name, type, services: services.map(({ _t, ...s }) => s), messages, credit: NSW_CREDIT, timeNote: 'Sydney time', window: 240 };
+}
+
+export function nswTrain(nsw, id, now = Date.now()) {
+  const tripId = String(id).slice(4);
+  const t = nsw.trips.get(tripId);
+  if (!t) return { error: 'That NSW train isn\'t in the timetable just now.' };
+  const base = baseOf(t, now);
+  const L = liveOf(nsw, t, now, base);
+  const stops = t.stops.map(([sid, a, dp], i) => {
+    const first = i === 0;
+    const main = first ? dp ?? a : a ?? dp;
+    const d = L.per[i] ? (first ? L.per[i].dep : L.per[i].arr) : null;
+    const passed = i <= L.behind;
+    const late = d != null ? Math.round(d / 60) : null;
+    return { name: stName(nsw, sid), crs: nsw.stations.has('NSW' + nsw.parentOf(sid)) ? 'NSW' + nsw.parentOf(sid) : null, booked: main != null ? hm(main) : null,
+      actual: passed && d != null && main != null ? clockOf(base + (main + d) * 1000) : null,
+      expected: !passed && d != null && main != null ? (d >= 60 ? clockOf(base + (main + d) * 1000) : 'On time') : null,
+      depBooked: !first && a != null && dp != null && dp !== a ? hm(dp) : null,
+      state: passed ? 'passed' : 'due', pass: false, platform: platformOf(nsw, sid), cancelled: L.cancelled || L.skipped[i], late, noLive: d == null };
+  });
+  const r = routeOf(nsw, t);
+  const nextI = stops.findIndex((s, i) => i > L.behind && !s.cancelled);
+  const lastP = L.behind >= 0 ? stops[L.behind] : null;
+  const cat = t.cat && nsw.cats.get(t.cat);
+  const notes = [];
+  if (cat) notes.push(`Train: ${cat}.`);
+  if (L.pos && L.pos.occ && OCC[L.pos.occ]) notes.push(`Seats: ${OCC[L.pos.occ]}.`);
+  const msgs = [...new Set(nsw.alerts.filter((a) => a.routes.has(t.route)).map((a) => a.text))];
+  return {
+    mode: 'live', source: 'tfnsw', natId: `nsw:${tripId}`, code: `${lineName(nsw, t)}${t.short && t.short !== lineName(nsw, t) ? ' ' + t.short : ''}`.trim() || 'Train',
+    operator: `${operatorOf(nsw, t)}${r.long ? ' · ' + r.long : ''}`, origin: stops[0].name, dest: stops[stops.length - 1].name,
+    delay: nextI >= 0 ? stops[nextI].late : null, cancelled: L.cancelled, matched: true, stops, next: nextI >= 0 ? stops[nextI] : null,
+    terminated: L.behind >= stops.length - 1, last: lastP ? { name: lastP.name, event: 'Left', at: lastP.actual } : null,
+    gps: L.pos ? { lat: L.pos.lat, lon: L.pos.lon } : null, delayReason: msgs.slice(0, 2).join(' · ') || null,
+    liveNote: `Timetable and live times from Transport for NSW, in Sydney time. ${notes.join(' ')} ${L.pos ? 'Position from Transport for NSW\'s live feed, reported in the last 3 minutes.' : 'No live position for this train just now.'}${L.live ? '' : ' No live times for this train yet: times shown are the timetable.'}`.replace(/\s+/g, ' ').trim(),
+    credit: NSW_CREDIT
+  };
+}
