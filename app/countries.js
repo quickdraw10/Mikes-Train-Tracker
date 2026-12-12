@@ -13,6 +13,7 @@ export const COUNTRIES = [
   { id: 'de', abbr: 'DE', name: 'Germany', operators: ['Deutsche Bahn', 'regional operators'], map: false, boards: true, bounds: [[47.3, 5.9], [55.1, 15.0]] },
   { id: 'es', abbr: 'ES', name: 'Spain', operators: ['Renfe Cercanías', 'Rodalies'], map: true, boards: true, extra: 'Commuter trains', bounds: [[36.0, -9.3], [43.8, 3.3]] },
   { id: 'se', abbr: 'SE', name: 'Sweden', operators: ['SJ', 'SL', 'Mälartåg', 'Öresundståg', 'and others'], map: true, boards: true, bounds: [[55.3, 11.0], [69.1, 24.2]] },
+  { id: 'ch', abbr: 'CH', name: 'Switzerland', operators: ['SBB', 'BLS', 'Rhaetian Railway', 'and others'], map: false, boards: true, extra: 'Every stop, live, on the train page', bounds: [[45.8, 5.95], [47.85, 10.5]] },
   { id: 'fi', abbr: 'FI', name: 'Finland', operators: ['VR'], map: true, boards: true, bounds: [[59.7, 20.5], [70.1, 31.6]] }
 ];
 
@@ -27,6 +28,7 @@ const FLAGS = {
   de: () => '<svg viewBox="0 0 5 3"><rect width="5" height="1" fill="#000"/><rect y="1" width="5" height="1" fill="#DD0000"/><rect y="2" width="5" height="1" fill="#FFCE00"/></svg>',
   es: () => '<svg viewBox="0 0 3 2"><rect width="3" height="2" fill="#AA151B"/><rect y="0.5" width="3" height="1" fill="#F1BF00"/></svg>',
   se: () => '<svg viewBox="0 0 16 10"><rect width="16" height="10" fill="#006AA7"/><rect x="5" width="2" height="10" fill="#FECC00"/><rect y="4" width="16" height="2" fill="#FECC00"/></svg>',
+  ch: () => '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#DA291C"/><rect x="13" y="4" width="4" height="12" fill="#FFF"/><rect x="9" y="8" width="12" height="4" fill="#FFF"/></svg>',
   fi: () => '<svg viewBox="0 0 18 11"><rect width="18" height="11" fill="#FFF"/><rect x="5" width="3" height="11" fill="#002F6C"/><rect y="4" width="18" height="3" fill="#002F6C"/></svg>'
 };
 // every flag fills the same box (a 2:1 Union Flag and a 3:2 tricolour line up)
