@@ -418,7 +418,7 @@ async function loadPath(fit) {
   if (rest.length && line.length) rest.unshift(line[line.length - 1]);
   if (rest.length > 1) {
     L.polyline(rest, { color: ROUTE_CASE, weight: 8, opacity: 0.75, interactive: false }).addTo(pathLayer);
-    L.polyline(rest, { color: ROUTE, weight: 3, opacity: 0.85, dashArray: '2 8', lineCap: 'round', interactive: false }).addTo(pathLayer);
+    L.polyline(rest, { color: ROUTE, weight: 3, opacity: 0.8, dashArray: '7 7', lineCap: 'butt', interactive: false }).addTo(pathLayer);
   }
   if (line.length > 1) {
     L.polyline(line, { color: ROUTE_CASE, weight: 9, opacity: 0.9, interactive: false }).addTo(pathLayer);
@@ -430,7 +430,7 @@ async function loadPath(fit) {
       .addTo(pathLayer);
   });
   ahead.forEach((p, i) => {
-    L.circleMarker([p.lat, p.lon], { radius: i === ahead.length - 1 ? 6 : 3.5, color: ROUTE, weight: 1.5, opacity: 0.85, fillColor: ROUTE_CASE, fillOpacity: 1 })
+    L.circleMarker([p.lat, p.lon], { radius: i === ahead.length - 1 ? 6 : 2.5, color: ROUTE, weight: 1.5, opacity: 0.85, fillColor: ROUTE_CASE, fillOpacity: 1 })
       .bindTooltip(`${esc(p.name)}${p.time ? ' · ' + esc(p.time) : ''}`, { direction: 'top', offset: [0, -6], className: 'stn-label' })
       .addTo(pathLayer);
   });
