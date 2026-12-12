@@ -9,7 +9,7 @@ import { BY_CRS, nearest, searchStations } from './geo.js';
 import { routeFromStops } from './route.js';
 import { statusSheet } from './tflstatus.js';
 import { findTrainSheet } from './findsheet.js';
-import { COUNTRIES } from './countries.js';
+import { COUNTRIES, flagSVG } from './countries.js';
 import { opBadge, esc, hhmm, lateText, shortLate, bandOf, openSheet, updateSheet, sheetOpen, closeCustomSheet, loadList, saveList, toast, boardHTML, luBoardHTML, textOn } from './ui.js';
 
 const AREAS_KEY = 'mtt.areas';
@@ -880,7 +880,7 @@ function dropHTML() {
   if (openDrop === 'ctry') {
     return `<div class="drop-h">Countries in the app</div>` + COUNTRIES.map((c) => {
       const on = !liveCountries || liveCountries[c.id] !== false;
-      return `<button class="drop-row${on ? '' : ' off'}" data-ctry="${c.id}"${on ? '' : ' disabled'}><span class="flag big" aria-hidden="true">${c.flag}</span>
+      return `<button class="drop-row${on ? '' : ' off'}" data-ctry="${c.id}"${on ? '' : ' disabled'}>${flagSVG(c.id, 'big')}
         <span class="drop-txt"><b>${esc(c.name)}</b><small>${c.operators.map((o) => `<span class="op-pill">${esc(o)}</span>`).join('')}</small>
         <small class="drop-tags">${c.map ? '<span class="tag on">Trains on map</span>' : '<span class="tag">No positions published</span>'}<span class="tag on">Live boards</span>${c.extra ? `<span class="tag">${esc(c.extra)}</span>` : ''}${on ? '' : '<span class="tag warn">Not connected</span>'}</small></span><span class="mins">›</span></button>`;
     }).join('') + '<p class="drop-empty">Trains appear on the map only where the country publishes real positions.</p>';
