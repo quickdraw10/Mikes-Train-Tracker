@@ -375,6 +375,8 @@ export function groupSheet(items) {
 // First tap: the stations it has reported at since it started, joined up and highlighted.
 // Tap it again (or its headcode in the bar) for the full train screen. "Clear map" removes it.
 let selected = null, selTimer = null;
+// the selected train's route: warm ivory over a navy edge, so it stands out from the gold track lines
+const ROUTE = '#F3E7C9', ROUTE_CASE = '#0C1B38';
 function selectTrain(t, open = false) {
   if (selected && selected.id === t.id && !open) return trainSheet(t);
   selected = t;
@@ -399,19 +401,42 @@ async function loadPath(fit) {
   const pts = d && !d.error && d.path ? d.path : [];
   // where it is now, if it has moved on from the last reported station
   const now = lastRes && (lastRes.trains || []).find((x) => x.id === id);
+  // Trains outside Britain have no station-by-station reports: their route comes from the stops on
+  // the train page (known stations only), solid where the train has been and dashed for the rest.
+  const ahead = [];
+  if (!pts.length && d && !d.error && d.stops) {
+    for (const s of d.stops) {
+      const st = s.crs && BY_CRS.get(s.crs);
+      if (!st || s.cancelled) continue;
+      const at = typeof s.actual === 'number' ? s.actual : null;
+      (s.state === 'passed' ? pts : ahead).push({ lat: st.lat, lon: st.lon, name: st.name, at, time: s.actual || s.expected || s.booked });
+    }
+  }
   const line = pts.map((p) => [p.lat, p.lon]);
   if (now && (!line.length || line[line.length - 1][0] !== now.lat || line[line.length - 1][1] !== now.lon)) line.push([now.lat, now.lon]);
+  const rest = ahead.map((p) => [p.lat, p.lon]);
+  if (rest.length && line.length) rest.unshift(line[line.length - 1]);
+  if (rest.length > 1) {
+    L.polyline(rest, { color: ROUTE_CASE, weight: 8, opacity: 0.75, interactive: false }).addTo(pathLayer);
+    L.polyline(rest, { color: ROUTE, weight: 3, opacity: 0.85, dashArray: '2 8', lineCap: 'round', interactive: false }).addTo(pathLayer);
+  }
   if (line.length > 1) {
-    L.polyline(line, { color: '#0C1B38', weight: 9, opacity: 0.9, interactive: false }).addTo(pathLayer);
-    L.polyline(line, { color: '#E3B53A', weight: 4.5, opacity: 1, interactive: false }).addTo(pathLayer);
+    L.polyline(line, { color: ROUTE_CASE, weight: 9, opacity: 0.9, interactive: false }).addTo(pathLayer);
+    L.polyline(line, { color: ROUTE, weight: 4.5, opacity: 1, interactive: false }).addTo(pathLayer);
   }
   pts.forEach((p, i) => {
-    L.circleMarker([p.lat, p.lon], { radius: i === 0 ? 7 : 4.5, color: '#E3B53A', weight: 2, fillColor: i === 0 ? '#E3B53A' : '#0C1B38', fillOpacity: 1 })
-      .bindTooltip(`${p.name}${p.at ? ' · ' + hhmm(p.at) : ''}`, { direction: 'top', offset: [0, -6], className: 'stn-label' })
+    L.circleMarker([p.lat, p.lon], { radius: i === 0 ? 7 : 4.5, color: ROUTE, weight: 2, fillColor: i === 0 ? ROUTE : ROUTE_CASE, fillOpacity: 1 })
+      .bindTooltip(`${esc(p.name)}${p.at ? ' · ' + hhmm(p.at) : p.time ? ' · ' + esc(p.time) : ''}`, { direction: 'top', offset: [0, -6], className: 'stn-label' })
+      .addTo(pathLayer);
+  });
+  ahead.forEach((p, i) => {
+    L.circleMarker([p.lat, p.lon], { radius: i === ahead.length - 1 ? 6 : 3.5, color: ROUTE, weight: 1.5, opacity: 0.85, fillColor: ROUTE_CASE, fillOpacity: 1 })
+      .bindTooltip(`${esc(p.name)}${p.time ? ' · ' + esc(p.time) : ''}`, { direction: 'top', offset: [0, -6], className: 'stn-label' })
       .addTo(pathLayer);
   });
   drawSelBar(d && !d.error ? d : null, pts);
-  if (fit && line.length) map.flyToBounds(L.latLngBounds(line).pad(0.25), { maxZoom: 13, duration: 0.6 });
+  const all = [...line, ...rest];
+  if (fit && all.length) map.flyToBounds(L.latLngBounds(all).pad(0.25), { maxZoom: 13, duration: 0.6 });
   else if (fit && selected.lat != null) map.flyTo([selected.lat, selected.lon], 13, { duration: 0.6 });
 }
 function drawSelBar(d, pts = []) {
@@ -437,7 +462,7 @@ function drawSelBar(d, pts = []) {
     : `<button class="sel-time" data-sel="open"><b class="c-none">${d ? '–' : '…'}</b><small>${d ? 'no time' : ''}</small></button>`;
   const nm = (x) => esc(String(x || '').replace(/\s+International$/, ''));
   const title = from && to ? `${nm(from)} → ${nm(to)}` : to ? `To ${esc(to)}` : from ? `From ${esc(from)}` : !d ? 'Loading its route…' : 'Train ' + esc(t.code);
-  const sub = !d ? '' : pts.length ? `${pts.length} station${pts.length === 1 ? '' : 's'} reported` : 'No station reports yet';
+  const sub = !d ? '' : d.path ? (pts.length ? `${pts.length} station${pts.length === 1 ? '' : 's'} reported` : 'No station reports yet') : d.stops ? `${d.stops.length} stops` : '';
   bar.innerHTML = `${timeBox}
     <span class="sel-what" data-sel="open"><span class="sel-title">${title}</span>
       <small>${[t.code && !lu ? `<span class="hc-pill b-${bd}">${esc(t.code)}</span>` : '', cancelled ? '<span class="c-bad">Cancelled</span>' : delay >= 1 ? `<span class="c-${bd}">+${delay} late</span>` : '', sub ? esc(sub) : ''].filter(Boolean).join('<i class="dot">·</i>')}</small></span>

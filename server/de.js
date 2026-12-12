@@ -149,7 +149,7 @@ export function boardFromDb(de, code, type, body, now = Date.now()) {
       reason: [...reasons, ...notes].join(' · ') || null, next: null, length: null
     };
     // keep enough to open the train's page from this board
-    de.rows.set(id, { at: now, row, station: st ? st.name : code, type, origin: nameOf((ji.origin || {}).evaNumber), dest: nameOf(((ji.differingDestination || {}).evaNumber || (ji.destination || {}).evaNumber)), timeType: x.timeType, time: x.time, timeSchedule: x.timeSchedule });
+    de.rows.set(id, { at: now, row, code, station: st ? st.name : code, type, origin: nameOf((ji.origin || {}).evaNumber), dest: nameOf(((ji.differingDestination || {}).evaNumber || (ji.destination || {}).evaNumber)), timeType: x.timeType, time: x.time, timeSchedule: x.timeSchedule });
     return row;
   }).filter((s) => s.booked);
   if (de.rows.size > 5000) for (const [k, v] of de.rows) if (now - v.at > 2 * 3600000) de.rows.delete(k);
@@ -182,11 +182,15 @@ export function deTrain(de, id) {
   const h = de.rows.get(id);
   if (!h) return { error: 'Open German trains from a station board: Deutsche Bahn\'s free data has no journey look-up.' };
   const r = h.row;
-  const here = { name: h.station, crs: null, booked: r.booked, actual: h.timeType === 'REAL' ? clock(h.time) : null, expected: h.timeType === 'PREVIEW' ? clock(h.time) : null,
+  // link stops to the station list by name (DB writes them a little differently: spaces, brackets)
+  const key = (n) => String(n || '').toLowerCase().replace(/[^a-z0-9äöüß]/g, '');
+  if (!de.byKey || de.byKey.size !== de.stations.size) { de.byKey = new Map(); for (const st of de.stations.values()) if (!de.byKey.has(key(st.name))) de.byKey.set(key(st.name), st.crs); }
+  const crsOf = (n) => de.byKey.get(key(n)) || null;
+  const here = { name: h.station, crs: h.code || crsOf(h.station), booked: r.booked, actual: h.timeType === 'REAL' ? clock(h.time) : null, expected: h.timeType === 'PREVIEW' ? clock(h.time) : null,
     state: h.timeType === 'REAL' ? 'passed' : 'due', pass: false, platform: r.platform, cancelled: r.cancelled, late: r.delay };
   const stops = h.type === 'dep'
-    ? [here, ...(r.calls || []).map((c) => ({ name: c.name, crs: null, booked: null, actual: null, expected: null, state: 'due', pass: false, platform: null, cancelled: false, late: null }))]
-    : [{ name: h.origin, crs: null, booked: null, actual: null, expected: null, state: 'passed', pass: false, platform: null, cancelled: false, late: null }, here];
+    ? [here, ...(r.calls || []).map((c) => ({ name: c.name, crs: crsOf(c.name), booked: null, actual: null, expected: null, state: 'due', pass: false, platform: null, cancelled: false, late: null }))]
+    : [{ name: h.origin, crs: crsOf(h.origin), booked: null, actual: null, expected: null, state: 'passed', pass: false, platform: null, cancelled: false, late: null }, here];
   return { mode: 'live', source: 'db', natId: id, code: r.headcode, operator: r.toc, origin: h.origin, dest: h.dest, delay: r.delay, cancelled: r.cancelled, matched: true,
     stops, next: null, terminated: false, last: null, delayReason: r.reason,
     liveNote: `From ${h.station}'s live board (Deutsche Bahn), German time. Deutsche Bahn's free data gives this train's time at ${h.station} and the stations it runs via, but not its times further along or where it is now.`,
