@@ -36,6 +36,7 @@ import { searchLocations, locationBoard } from './location.js';
 import { trainDetail } from './timetable.js';
 import { LINES, PRESETS } from '../app/lines.js';
 import { band as bandOf } from '../app/model.js';
+import { vicProbe } from './vic.js';
 import { nswProbe, createNsw, loadNsw, pollNswRt, nswTrainsIn, nswBoard, nswTrain, nswDate } from './nsw.js';
 import { chProbe, createSwitzerland, loadSwissStations, loadBundledSwiss, chBoard, chTrain } from './ch.js';
 import { seProbe, createSweden, loadSeStations, pollSePositions, swedishTrainsIn, seBoard, seTrain } from './se.js';
@@ -662,6 +663,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/api/ch-debug') return json(200, chState ? { key: Boolean(process.env.SWISS_OJP_KEY), stations: chState.stations.size, stationSource: chState.stationSource, stationNote: chState.stationNote, sample: [...chState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), callsSinceStart: chState.calls, error: chState.error } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/ch-probe') return chProbe().then((o) => json(200, o)).catch((e) => json(500, { error: e.message }));
   if (url.pathname === '/api/nsw-debug') return json(200, nswState ? { key: Boolean(process.env.NSW_KEY), stations: nswState.stations.size, sample: [...nswState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), trips: nswState.trips.size, dates: nswState.dates, timetableLoaded: nswState.loadedAt ? new Date(nswState.loadedAt).toISOString() : null, positions: nswState.positions.size, onMapNow: nswTrainsIn(nswState, { s: -40, n: -25, w: 140, e: 155 }).length, updates: nswState.updates.size, alerts: nswState.alerts.length, liveAt: nswState.rtAt ? new Date(nswState.rtAt).toISOString() : null, feedErrors: Object.fromEntries(Object.entries(nswState.feeds).filter(([, v]) => v)), error: nswState.error, liveError: nswState.rtError, memoryMB: Math.round(process.memoryUsage().rss / 1e6) } : { note: 'Not running (demo mode)' });
+  if (url.pathname === '/api/vic-probe') return vicProbe().then((o) => json(200, o)).catch((e) => json(500, { error: e.message }));
   if (url.pathname === '/api/nsw-probe') return nswProbe().then((o) => json(200, o)).catch((e) => json(500, { error: e.message }));
   if (url.pathname === '/api/se-probe') return seProbe().then((o) => json(200, o)).catch((e) => json(500, { error: e.message }));
   if (url.pathname === '/api/de-probe') return deProbe().then((o) => json(200, o)).catch((e) => json(500, { error: e.message }));
