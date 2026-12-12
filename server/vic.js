@@ -66,3 +66,34 @@ export async function vicProbe() {
   cache = { at: Date.now(), out };
   return out;
 }
+
+// ------------------------------------------------------------------ the Victorian layer
+// Same machinery as NSW (server/nsw.js), with Victoria's settings. Station codes: "VIC" + the
+// station's short code (VICFSS = Flinders Street). Train ids: "vic:<trip id>". Melbourne time.
+import { createNsw, readNswZip, finishNsw, applyNswRt, nswDate } from './nsw.js';
+
+export const VIC_CFG = {
+  code: 'VIC', idp: 'vic', source: 'ptv', who: 'Transport Victoria', city: 'Melbourne', credit: 'Transport Victoria Open Data (CC BY 4.0)',
+  codeOf: (sid) => 'VIC' + String(sid).replace(/^vic:rail:/i, '').replace(/[^A-Za-z0-9]/g, '').toUpperCase(),
+  operatorOf: (r) => (/^aus:vic:vic-01-/.test(r.id || '') ? 'V/Line' : 'Metro Trains Melbourne'),
+  showVehicle: (v) => (/^V\d+$/.test(v) ? `Train ${v}.` : /\d+[MT]/.test(v) ? `Carriages: ${v.split('-').join(', ')}.` : '')
+};
+export const createVic = () => createNsw(VIC_CFG);
+
+export async function loadVic(vic, now = Date.now()) {
+  const dates = [-1, 0, 1].map((d) => nswDate(now + d * 86400000));
+  const { files } = await vicZipFiles((n) => /^[12]\/google_transit\.zip$/i.test(n));
+  if (!files['1/google_transit.zip'] && !files['2/google_transit.zip']) throw new Error('Transport Victoria timetable: train folders missing from the zip');
+  const acc = { stops: new Map(), routes: new Map(), trips: new Map(), cats: new Map() };
+  for (const n of ['2/google_transit.zip', '1/google_transit.zip']) if (files[n]) { await readNswZip(vic, files[n], dates, acc); delete files[n]; }
+  for (const [id, r] of acc.routes) r.id = id;
+  if (!acc.trips.size) throw new Error('Transport Victoria timetable had no trains for these dates');
+  finishNsw(vic, acc, dates);
+  return { stations: vic.stations.size, trips: vic.trips.size };
+}
+export async function pollVicRt(vic) {
+  const get = (p) => vicFeed(p).then((f) => { vic.feeds[p] = null; return f; }).catch((e) => { vic.feeds[p] = e.message; return null; });
+  const [v1, v2, t1, t2, al] = await Promise.all(['metro/vehicle-positions', 'vline/vehicle-positions', 'metro/trip-updates', 'vline/trip-updates', 'metro/service-alerts'].map(get));
+  if (!v1 && !t1) throw new Error(vic.feeds['metro/trip-updates'] || 'Metro Trains live feed unavailable');
+  applyNswRt(vic, { vp: [v1, v2].filter(Boolean), tu: [t1, t2].filter(Boolean), al });
+}

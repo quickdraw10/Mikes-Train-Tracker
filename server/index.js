@@ -36,7 +36,7 @@ import { searchLocations, locationBoard } from './location.js';
 import { trainDetail } from './timetable.js';
 import { LINES, PRESETS } from '../app/lines.js';
 import { band as bandOf } from '../app/model.js';
-import { vicProbe } from './vic.js';
+import { vicProbe, createVic, loadVic, pollVicRt } from './vic.js';
 import { nswProbe, createNsw, loadNsw, pollNswRt, nswTrainsIn, nswBoard, nswTrain, nswDate } from './nsw.js';
 import { chProbe, createSwitzerland, loadSwissStations, loadBundledSwiss, chBoard, chTrain } from './ch.js';
 import { seProbe, createSweden, loadSeStations, pollSePositions, swedishTrainsIn, seBoard, seTrain } from './se.js';
@@ -71,6 +71,7 @@ let deState = null;
 let seState = null;
 let chState = null;
 let nswState = null;
+let vicState = null;
 let natState = null; // Great Britain trains, for /api/route-trains
 let panelDebug = null;
 let smartNames = null; // SMART station names / areas / STANOX, for /api/smart-find
@@ -449,6 +450,32 @@ if (live) {
     train: (id) => (String(id).startsWith('nsw:') ? nswTrain(nsw, id) : withCh.train(id)),
     service: (crs, type, id) => (String(id).startsWith('nsw:') ? nswTrain(nsw, id) : withCh.service(crs, type, id))
   };
+
+  // ---- Australia, Victoria: Transport Victoria (key VIC_KEY). Same machinery as NSW ----
+  const vic = createVic();
+  vicState = vic;
+  if (process.env.VIC_KEY) {
+    const vicLoad = () => loadVic(vic).then((r) => console.log(`[vic] ${r.stations} stations, ${r.trips} trips`))
+      .catch((e) => { vic.error = e.message; console.log('[vic] timetable failed:', e.message); setTimeout(vicLoad, 30 * 60000); });
+    setTimeout(vicLoad, 6 * 60000); // after Spain and NSW, so the big downloads don't overlap
+    setInterval(() => { if (vic.dates.length && vic.dates[1] !== nswDate(Date.now())) vicLoad(); }, 10 * 60000);
+    // Victoria allows 24 calls a minute per feed; every 30 s is 2
+    setInterval(() => (vic.trips.size ? pollVicRt(vic).catch((e) => { vic.rtError = e.message; }) : null), 30000);
+  } else vic.error = 'No Transport Victoria key yet (VIC_KEY in Railway)';
+  const isVic = (code) => vic.stations.has(code);
+  const withNsw = national;
+  national = {
+    ...withNsw,
+    trains: (box, max = 600, only) => {
+      const r = withNsw.trains(box, max, only);
+      if (only || box.e < 140.5 || box.w > 150.5 || box.n < -39.5 || box.s > -33.5) return r;
+      const extra = nswTrainsIn(vic, box);
+      return { ...r, total: (r.total || 0) + extra.length, trains: [...(r.trains || []), ...extra].sort((a, b) => (b.delay ?? -99) - (a.delay ?? -99)).slice(0, max) };
+    },
+    board: (crs, type) => (isVic(crs) ? nswBoard(vic, crs, type) : /^VIC[A-Z0-9]+$/.test(crs) && !vic.stations.size ? { error: vic.error || 'The Melbourne timetable is still loading (a few minutes after an update). Try again shortly.' } : withNsw.board(crs, type)),
+    train: (id) => (String(id).startsWith('vic:') ? nswTrain(vic, id) : withNsw.train(id)),
+    service: (crs, type, id) => (String(id).startsWith('vic:') ? nswTrain(vic, id) : withNsw.service(crs, type, id))
+  };
 } else {
   const sim = createSim();
   raw = sim.raw;
@@ -534,7 +561,7 @@ const server = http.createServer((req, res) => {
   }
   if (url.pathname === '/api/stations-extra') {
     // stations outside Great Britain the app can show (Ireland so far)
-    return json(200, { stations: [...(ieState ? ieState.stations.values() : []), ...(tflState ? [...tflState.stations.values()].map(({ lines, ...s }) => ({ ...s, lines, nLines: lines.length })) : []), ...(ezState ? [...ezState.stations.values()].map(({ id, tz, ...s }) => ({ ...s, name: s.name + ' (Eurostar)' })) : []), ...(fiState ? fiState.stations.values() : []), ...(nlState ? nlState.stations.values() : []), ...(esState ? [...esState.stations.values()].map(({ sid, ...s }) => s) : []), ...(deState ? [...deState.stations.values()].map(({ eva, ...s }) => s) : []), ...(seState ? [...seState.stations.values()].map(({ sig, ...s }) => s) : []), ...(chState ? [...chState.stations.values()].map(({ num, ...s }) => s) : []), ...(nswState ? [...nswState.stations.values()].map(({ sid, ...s }) => s) : [])] });
+    return json(200, { stations: [...(ieState ? ieState.stations.values() : []), ...(tflState ? [...tflState.stations.values()].map(({ lines, ...s }) => ({ ...s, lines, nLines: lines.length })) : []), ...(ezState ? [...ezState.stations.values()].map(({ id, tz, ...s }) => ({ ...s, name: s.name + ' (Eurostar)' })) : []), ...(fiState ? fiState.stations.values() : []), ...(nlState ? nlState.stations.values() : []), ...(esState ? [...esState.stations.values()].map(({ sid, ...s }) => s) : []), ...(deState ? [...deState.stations.values()].map(({ eva, ...s }) => s) : []), ...(seState ? [...seState.stations.values()].map(({ sig, ...s }) => s) : []), ...(chState ? [...chState.stations.values()].map(({ num, ...s }) => s) : []), ...(nswState ? [...nswState.stations.values()].map(({ sid, ...s }) => s) : []), ...(vicState ? [...vicState.stations.values()].map(({ sid, ...s }) => s) : [])] });
   }
   if (url.pathname === '/api/ni-raw') {
     // Fetch Translink's open data (or its Worldline backup) as the server sees it, to
@@ -658,11 +685,12 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/api/de-debug') return json(200, deState ? { keys: Boolean(process.env.DB_CLIENT_ID && process.env.DB_API_KEY), stations: deState.stations.size, sample: [...deState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), boardsCached: deState.boards.size, callsSinceStart: deState.calls, error: deState.error } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/countries') return json(200, raw.mode !== 'live' ? { gb: true } : {
     gb: true, ie: Boolean(ieState && ieState.stations.size), ez: Boolean(ezState && ezState.stations.size), nl: Boolean(nlState && nlState.stations.size),
-    de: Boolean(deState && deState.stations.size), es: Boolean(esState && esState.stations.size), se: Boolean(seState && seState.stations.size), ch: Boolean(chState && chState.stations.size), au: Boolean(nswState && nswState.stations.size), fi: Boolean(fiState && fiState.stations.size) });
+    de: Boolean(deState && deState.stations.size), es: Boolean(esState && esState.stations.size), se: Boolean(seState && seState.stations.size), ch: Boolean(chState && chState.stations.size), au: Boolean((nswState && nswState.stations.size) || (vicState && vicState.stations.size)), fi: Boolean(fiState && fiState.stations.size) });
   if (url.pathname === '/api/se-debug') return json(200, seState ? { key: Boolean(process.env.TRAFIKVERKET_KEY), stations: seState.stations.size, sample: [...seState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), positions: seState.positions.length, positionsAt: seState.posAt ? new Date(seState.posAt).toISOString() : null, callsSinceStart: seState.calls, error: seState.error, positionsError: seState.posError, sampleOnMap: swedishTrainsIn(seState, { w: 10, s: 55, e: 25, n: 70 }).slice(0, 2) } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/ch-debug') return json(200, chState ? { key: Boolean(process.env.SWISS_OJP_KEY), stations: chState.stations.size, stationSource: chState.stationSource, stationNote: chState.stationNote, sample: [...chState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), callsSinceStart: chState.calls, error: chState.error } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/ch-probe') return chProbe().then((o) => json(200, o)).catch((e) => json(500, { error: e.message }));
   if (url.pathname === '/api/nsw-debug') return json(200, nswState ? { key: Boolean(process.env.NSW_KEY), stations: nswState.stations.size, sample: [...nswState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), trips: nswState.trips.size, dates: nswState.dates, timetableLoaded: nswState.loadedAt ? new Date(nswState.loadedAt).toISOString() : null, positions: nswState.positions.size, onMapNow: nswTrainsIn(nswState, { s: -40, n: -25, w: 140, e: 155 }).length, updates: nswState.updates.size, alerts: nswState.alerts.length, liveAt: nswState.rtAt ? new Date(nswState.rtAt).toISOString() : null, feedErrors: Object.fromEntries(Object.entries(nswState.feeds).filter(([, v]) => v)), error: nswState.error, liveError: nswState.rtError, memoryMB: Math.round(process.memoryUsage().rss / 1e6) } : { note: 'Not running (demo mode)' });
+  if (url.pathname === '/api/vic-debug') return json(200, vicState ? { key: Boolean(process.env.VIC_KEY), stations: vicState.stations.size, sample: [...vicState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), trips: vicState.trips.size, dates: vicState.dates, timetableLoaded: vicState.loadedAt ? new Date(vicState.loadedAt).toISOString() : null, positions: vicState.positions.size, onMapNow: nswTrainsIn(vicState, { s: -40, n: -33, w: 140, e: 151 }).length, updates: vicState.updates.size, alerts: vicState.alerts.length, liveAt: vicState.rtAt ? new Date(vicState.rtAt).toISOString() : null, feedErrors: Object.fromEntries(Object.entries(vicState.feeds).filter(([, v]) => v)), error: vicState.error, liveError: vicState.rtError, memoryMB: Math.round(process.memoryUsage().rss / 1e6) } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/vic-probe') return vicProbe().then((o) => json(200, o)).catch((e) => json(500, { error: e.message }));
   if (url.pathname === '/api/nsw-probe') return nswProbe().then((o) => json(200, o)).catch((e) => json(500, { error: e.message }));
   if (url.pathname === '/api/se-probe') return seProbe().then((o) => json(200, o)).catch((e) => json(500, { error: e.message }));
@@ -708,7 +736,7 @@ const server = http.createServer((req, res) => {
     const type = url.searchParams.get('type') === 'arr' ? 'arr' : 'dep';
     Promise.resolve(national.board(bm[1].toUpperCase(), type))
       .then((b) => json(b.error ? (b.needsKey ? 503 : 502) : 200, b))
-      .catch((e) => json(502, { error: (fiState && fiState.stations.has(bm[1].toUpperCase()) ? 'Could not reach Fintraffic: ' : nlState && nlState.stations.has(bm[1].toUpperCase()) ? 'Could not reach NS: ' : esState && esState.stations.has(bm[1].toUpperCase()) ? 'Could not reach Renfe: ' : deState && deState.stations.has(bm[1].toUpperCase()) ? 'Could not reach Deutsche Bahn: ' : seState && seState.stations.has(bm[1].toUpperCase()) ? 'Could not reach Trafikverket: ' : chState && chState.stations.has(bm[1].toUpperCase()) ? 'Could not reach the Swiss data service: ' : nswState && nswState.stations.has(bm[1].toUpperCase()) ? 'Could not reach Transport for NSW: ' : 'Could not reach National Rail: ') + e.message }));
+      .catch((e) => json(502, { error: (fiState && fiState.stations.has(bm[1].toUpperCase()) ? 'Could not reach Fintraffic: ' : nlState && nlState.stations.has(bm[1].toUpperCase()) ? 'Could not reach NS: ' : esState && esState.stations.has(bm[1].toUpperCase()) ? 'Could not reach Renfe: ' : deState && deState.stations.has(bm[1].toUpperCase()) ? 'Could not reach Deutsche Bahn: ' : seState && seState.stations.has(bm[1].toUpperCase()) ? 'Could not reach Trafikverket: ' : chState && chState.stations.has(bm[1].toUpperCase()) ? 'Could not reach the Swiss data service: ' : nswState && nswState.stations.has(bm[1].toUpperCase()) ? 'Could not reach Transport for NSW: ' : vicState && vicState.stations.has(bm[1].toUpperCase()) ? 'Could not reach Transport Victoria: ' : 'Could not reach National Rail: ') + e.message }));
     return;
   }
   if (url.pathname === '/api/health') {

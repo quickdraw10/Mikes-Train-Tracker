@@ -13,7 +13,7 @@ export const COUNTRIES = [
   { id: 'de', abbr: 'DE', name: 'Germany', operators: ['Deutsche Bahn', 'regional operators'], map: false, boards: true, bounds: [[47.3, 5.9], [55.1, 15.0]] },
   { id: 'es', abbr: 'ES', name: 'Spain', operators: ['Renfe Cercanías', 'Rodalies'], map: true, boards: true, extra: 'Commuter trains', bounds: [[36.0, -9.3], [43.8, 3.3]] },
   { id: 'se', abbr: 'SE', name: 'Sweden', operators: ['SJ', 'SL', 'Mälartåg', 'Öresundståg', 'and others'], map: true, boards: true, bounds: [[55.3, 11.0], [69.1, 24.2]] },
-  { id: 'au', abbr: 'AU', name: 'Australia (New South Wales)', operators: ['Sydney Trains', 'NSW TrainLink'], map: true, boards: true, extra: 'Live positions, delays and every stop', bounds: [[-37.6, 140.9], [-27.4, 153.7]] },
+  { id: 'au', abbr: 'AU', name: 'Australia (NSW and Victoria)', operators: ['Sydney Trains', 'NSW TrainLink', 'Metro Trains Melbourne', 'V/Line'], map: true, boards: true, extra: 'Live positions, delays and every stop', bounds: [[-39.2, 140.9], [-27.4, 153.7]] },
   { id: 'ch', abbr: 'CH', name: 'Switzerland', operators: ['SBB', 'BLS', 'Rhaetian Railway', 'and others'], map: false, boards: true, extra: 'Every stop, live, on the train page', bounds: [[45.8, 5.95], [47.85, 10.5]] },
   { id: 'fi', abbr: 'FI', name: 'Finland', operators: ['VR'], map: true, boards: true, bounds: [[59.7, 20.5], [70.1, 31.6]] }
 ];

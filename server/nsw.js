@@ -68,7 +68,7 @@ import { Unzip, UnzipInflate, DecodeUTF8 } from 'fflate';
 
 export const NSW_CREDIT = 'Transport for NSW Open Data (CC BY 4.0)';
 const NSW_TZ = 'Australia/Sydney';
-const RAIL_TYPES = new Set(['2', '100', '101', '102', '103', '106', '109']);
+const RAIL_TYPES = new Set(['2', '100', '101', '102', '103', '106', '109', '400']);
 export const nswDate = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: NSW_TZ });
 const hm = (sec) => { const m = Math.floor(sec / 60); return `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 const secsOf = (t) => { const m = /^\s*(\d+):(\d\d):(\d\d)/.exec(t || ''); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : null; };
@@ -127,8 +127,11 @@ export async function streamZip(buf, handlers) {
   await Promise.all(done);
 }
 
-export function createNsw() {
-  return { stations: new Map(), stops: new Map(), parentOf: new Map(), routes: new Map(), trips: new Map(), byStation: new Map(), cats: new Map(), dates: [],
+export const NSW_CFG = { code: 'NSW', idp: 'nsw', source: 'tfnsw', who: 'Transport for NSW', city: 'Sydney', credit: 'Transport for NSW Open Data (CC BY 4.0)',
+  codeOf: (sid) => 'NSW' + sid,
+  operatorOf: (r) => (r.agency === 'SydneyTrains' ? 'Sydney Trains' : r.agency === 'NSWTrains' || r.agency === 'NSWTICT' ? 'NSW TrainLink Intercity' : 'NSW TrainLink') };
+export function createNsw(cfg = NSW_CFG) {
+  return { cfg, stations: new Map(), stops: new Map(), parentOf: new Map(), routes: new Map(), trips: new Map(), byStation: new Map(), cats: new Map(), dates: [],
     positions: new Map(), updates: new Map(), alerts: [], loadedAt: 0, rtAt: 0, error: null, rtError: null, feeds: {} };
 }
 
@@ -177,20 +180,25 @@ export async function readNswZip(nsw, buf, dates, acc) {
 }
 
 export function finishNsw(nsw, acc, dates) {
+  // platforms point at their station; where the station itself isn't listed, the first platform stands in for it
+  for (const [, s] of [...acc.stops]) if (s.parent && !acc.stops.has(s.parent)) acc.stops.set(s.parent, { name: s.name, lat: s.lat, lon: s.lon, parent: null, type: '1', platform: null });
   const parentOf = (sid) => { const s = acc.stops.get(sid); return s && s.parent && acc.stops.has(s.parent) ? s.parent : sid; };
   const byStation = new Map();
-  for (const t of acc.trips.values()) {
+  const busRoute = (t) => /replacement bus/i.test((acc.routes.get(t.route) || {}).short || '');
+  // trains first; replacement buses only add to stations the trains already use (no bus-stop "stations")
+  for (const pass of [false, true]) for (const t of acc.trips.values()) {
+    if (busRoute(t) !== pass) continue;
     // stops the train only runs through (no pick-up or set-down) aren't calls
     t.stops = t.stops.filter((s) => !s[4]).sort((a, b) => a[3] - b[3]);
     if (t.stops.length < 2) { acc.trips.delete(t.id); continue; }
-    t.stops.forEach(([sid], i) => { const p = parentOf(sid); if (!byStation.has(p)) byStation.set(p, []); byStation.get(p).push([t.id, i]); });
+    t.stops.forEach(([sid], i) => { const p = parentOf(sid); if (!byStation.has(p)) { if (pass) return; byStation.set(p, []); } byStation.get(p).push([t.id, i]); });
   }
   nsw.stops = acc.stops; nsw.routes = acc.routes; nsw.trips = acc.trips; nsw.cats = acc.cats; nsw.byStation = byStation; nsw.dates = dates;
   nsw.parentOf = parentOf;
   nsw.stations = new Map();
   for (const sid of byStation.keys()) {
     const s = acc.stops.get(sid);
-    if (s) nsw.stations.set('NSW' + sid, { crs: 'NSW' + sid, name: s.name.replace(/ Station$/, ''), lat: s.lat, lon: s.lon, country: 'au', sid });
+    if (s) nsw.stations.set(nsw.cfg.codeOf(sid), { crs: nsw.cfg.codeOf(sid), name: s.name.replace(/ Station$/, ''), lat: s.lat, lon: s.lon, country: 'au', sid });
   }
   nsw.loadedAt = Date.now(); nsw.error = null;
 }
@@ -208,13 +216,23 @@ export async function loadNsw(nsw, now = Date.now()) {
 }
 
 // ---- live ----
+// a notice's headline, or its description when the headline is only a label like "Planned Works"
+const plain = (tr) => ((tr && tr.translation) || []).filter((x) => x.language !== 'en/html').map((x) => x.text).filter(Boolean)[0] || null;
+function alertText(a) {
+  const head = plain(a.headerText), desc = plain(a.descriptionText);
+  if (head && (head.length >= 30 || !desc)) return head;
+  if (!desc) return null;
+  const first = desc.replace(/\s+/g, ' ').trim();
+  const cut = first.length > 220 ? first.slice(0, 217).replace(/\s+\S*$/, '') + '…' : first;
+  return head ? `${head}: ${cut}` : cut;
+}
 export function applyNswRt(nsw, { vp = [], tu = [], al = null }, now = Date.now()) {
   const positions = new Map();
   for (const f of vp) for (const e of (f && f.entity) || []) {
     const v = e.vehicle;
     if (!v || !v.position || !v.trip || !v.trip.tripId || !nsw.trips.has(v.trip.tripId)) continue;
     positions.set(v.trip.tripId, { lat: v.position.latitude, lon: v.position.longitude, ts: (v.timestamp || 0) * 1000, seq: v.currentStopSequence || null,
-      status: v.currentStatus || null, occ: v.occupancyStatus || null, speed: v.position.speed != null ? v.position.speed : null });
+      status: v.currentStatus || null, occ: v.occupancyStatus || null, vehicle: (v.vehicle && v.vehicle.id) || null, speed: v.position.speed != null ? v.position.speed : null });
   }
   const updates = new Map();
   for (const f of tu) for (const e of (f && f.entity) || []) {
@@ -231,7 +249,7 @@ export function applyNswRt(nsw, { vp = [], tu = [], al = null }, now = Date.now(
   if (tu.length) nsw.updates = updates;
   if (al) nsw.alerts = ((al && al.entity) || []).map((e) => e.alert).filter(Boolean).filter((a) => !(a.activePeriod || []).length || a.activePeriod.some((p) => (!p.start || p.start * 1000 <= now + 4 * 3600000) && (!p.end || p.end * 1000 >= now))).map((a) => ({
     routes: new Set((a.informedEntity || []).map((x) => x.routeId).filter(Boolean)), stops: new Set((a.informedEntity || []).map((x) => x.stopId).filter(Boolean)),
-    text: ((a.headerText && a.headerText.translation) || []).filter((x) => x.language !== 'en/html').map((x) => x.text)[0] || null
+    text: alertText(a)
   })).filter((a) => a.text);
   nsw.rtAt = now; nsw.rtError = null;
 }
@@ -294,8 +312,9 @@ const platformOf = (nsw, sid) => {
   const m = /Platform\s+(\S+)$/i.exec(s.name);
   return m ? m[1] : null;
 };
-const lineName = (nsw, t) => { const r = routeOf(nsw, t); return r.short || (r.agency === 'NSWTTLT' ? 'NSW TrainLink' : ''); };
-const operatorOf = (nsw, t) => { const r = routeOf(nsw, t); return r.agency === 'SydneyTrains' ? 'Sydney Trains' : r.agency === 'NSWTrains' || r.agency === 'NSWTICT' ? 'NSW TrainLink Intercity' : 'NSW TrainLink'; };
+const lineName = (nsw, t) => { const r = routeOf(nsw, t); return isBus(nsw, t) ? 'Bus' : r.short || (r.agency === 'NSWTTLT' ? 'NSW TrainLink' : ''); };
+const isBus = (nsw, t) => /replacement bus/i.test(routeOf(nsw, t).short || '');
+const operatorOf = (nsw, t) => nsw.cfg.operatorOf(routeOf(nsw, t));
 const OCC = { EMPTY: 'empty', MANY_SEATS_AVAILABLE: 'plenty of seats', FEW_SEATS_AVAILABLE: 'few seats', STANDING_ROOM_ONLY: 'standing room only', CRUSHED_STANDING_ROOM_ONLY: 'very crowded', FULL: 'full' };
 
 export function nswTrainsIn(nsw, box, now = Date.now()) {
@@ -307,7 +326,7 @@ export function nswTrainsIn(nsw, box, now = Date.now()) {
     const L = liveOf(nsw, t, now);
     const nextI = L.behind + 1 < t.stops.length ? L.behind + 1 : null;
     const d = nextI != null && L.per[nextI] ? Math.round(L.per[nextI].arr / 60) : null;
-    out.push({ id: `nsw:${tripId}`, code: lineName(nsw, t), lat: p.lat, lon: p.lon, delay: d, cancelled: L.cancelled, band: null, toc: operatorOf(nsw, t), tocCode: null,
+    out.push({ id: `${nsw.cfg.idp}:${tripId}`, code: lineName(nsw, t), lat: p.lat, lon: p.lon, delay: d, cancelled: L.cancelled, band: null, toc: operatorOf(nsw, t), tocCode: null,
       origin: stName(nsw, t.stops[0][0]), dest: stName(nsw, t.stops[t.stops.length - 1][0]), next: nextI != null ? stName(nsw, t.stops[nextI][0]) : null,
       lastEvent: null, last: null, lineColor: routeOf(nsw, t).color, country: 'au' });
   }
@@ -316,7 +335,7 @@ export function nswTrainsIn(nsw, box, now = Date.now()) {
 
 export function nswBoard(nsw, code, type = 'dep', now = Date.now()) {
   const st = nsw.stations.get(code);
-  if (!st) return { error: 'Unknown NSW station.' };
+  if (!st) return { error: 'Unknown station.' };
   const services = [];
   const routes = new Set();
   for (const [tripId, i] of nsw.byStation.get(st.sid) || []) {
@@ -335,7 +354,7 @@ export function nswBoard(nsw, code, type = 'dep', now = Date.now()) {
     if (shown < now - 10 * 60000 || at > now + 4 * 3600000) continue;
     const cancelled = Boolean(L.cancelled || L.skipped[i]);
     routes.add(t.route);
-    services.push({ _t: at, id: `nsw:${tripId}`, headcode: lineName(nsw, t), booked: hm(secs),
+    services.push({ _t: at, id: `${nsw.cfg.idp}:${tripId}`, headcode: lineName(nsw, t), bus: isBus(nsw, t), booked: hm(secs),
       expected: cancelled ? 'Cancelled' : dl == null ? (gone && L.live ? 'Departed' : null) : dl >= 60 ? clockOf(at + dl * 1000) : 'On time',
       delay: dl == null ? null : Math.round(dl / 60), cancelled, noLive: dl == null && !cancelled, departed: gone,
       place: type === 'dep' ? stName(nsw, t.stops[t.stops.length - 1][0]) : stName(nsw, t.stops[0][0]),
@@ -345,13 +364,13 @@ export function nswBoard(nsw, code, type = 'dep', now = Date.now()) {
   }
   services.sort((a, b) => a._t - b._t);
   const messages = [...new Set(nsw.alerts.filter((a) => [...a.routes].some((r) => routes.has(r)) || a.stops.has(st.sid)).map((a) => a.text))].slice(0, 4);
-  return { mode: 'live', source: 'tfnsw', crs: code, name: st.name, type, services: services.map(({ _t, ...s }) => s), messages, credit: NSW_CREDIT, timeNote: 'Sydney time', window: 240 };
+  return { mode: 'live', source: nsw.cfg.source, crs: code, name: st.name, type, services: services.map(({ _t, ...s }) => s), messages, credit: nsw.cfg.credit, timeNote: nsw.cfg.city + ' time', window: 240 };
 }
 
 export function nswTrain(nsw, id, now = Date.now()) {
-  const tripId = String(id).slice(4);
+  const tripId = String(id).slice(nsw.cfg.idp.length + 1);
   const t = nsw.trips.get(tripId);
-  if (!t) return { error: 'That NSW train isn\'t in the timetable just now.' };
+  if (!t) return { error: 'That train isn\'t in the timetable just now.' };
   const base = baseOf(t, now);
   const L = liveOf(nsw, t, now, base);
   const stops = t.stops.map(([sid, a, dp], i) => {
@@ -360,7 +379,7 @@ export function nswTrain(nsw, id, now = Date.now()) {
     const d = L.per[i] ? (first ? L.per[i].dep : L.per[i].arr) : null;
     const passed = i <= L.behind;
     const late = d != null ? Math.round(d / 60) : null;
-    return { name: stName(nsw, sid), crs: nsw.stations.has('NSW' + nsw.parentOf(sid)) ? 'NSW' + nsw.parentOf(sid) : null, booked: main != null ? hm(main) : null,
+    return { name: stName(nsw, sid), crs: nsw.stations.has(nsw.cfg.codeOf(nsw.parentOf(sid))) ? nsw.cfg.codeOf(nsw.parentOf(sid)) : null, booked: main != null ? hm(main) : null,
       actual: passed && d != null && main != null ? clockOf(base + (main + d) * 1000) : null,
       expected: !passed && d != null && main != null ? (d >= 60 ? clockOf(base + (main + d) * 1000) : 'On time') : null,
       depBooked: !first && a != null && dp != null && dp !== a ? hm(dp) : null,
@@ -373,14 +392,15 @@ export function nswTrain(nsw, id, now = Date.now()) {
   const notes = [];
   if (cat) notes.push(`Train: ${cat}.`);
   if (L.pos && L.pos.occ && OCC[L.pos.occ]) notes.push(`Seats: ${OCC[L.pos.occ]}.`);
+  if (nsw.cfg.showVehicle && L.pos && L.pos.vehicle) notes.push(nsw.cfg.showVehicle(L.pos.vehicle));
   const msgs = [...new Set(nsw.alerts.filter((a) => a.routes.has(t.route)).map((a) => a.text))];
   return {
-    mode: 'live', source: 'tfnsw', natId: `nsw:${tripId}`, code: `${lineName(nsw, t)}${t.short && t.short !== lineName(nsw, t) ? ' ' + t.short : ''}`.trim() || 'Train',
+    mode: 'live', source: nsw.cfg.source, natId: `${nsw.cfg.idp}:${tripId}`, code: `${lineName(nsw, t)}${t.short && t.short !== lineName(nsw, t) ? ' ' + t.short : ''}`.trim() || 'Train',
     operator: `${operatorOf(nsw, t)}${r.long ? ' · ' + r.long : ''}`, origin: stops[0].name, dest: stops[stops.length - 1].name,
     delay: nextI >= 0 ? stops[nextI].late : null, cancelled: L.cancelled, matched: true, stops, next: nextI >= 0 ? stops[nextI] : null,
     terminated: L.behind >= stops.length - 1, last: lastP ? { name: lastP.name, event: 'Left', at: lastP.actual } : null,
     gps: L.pos ? { lat: L.pos.lat, lon: L.pos.lon } : null, delayReason: msgs.slice(0, 2).join(' · ') || null,
-    liveNote: `Timetable and live times from Transport for NSW, in Sydney time. ${notes.join(' ')} ${L.pos ? 'Position from Transport for NSW\'s live feed, reported in the last 3 minutes.' : 'No live position for this train just now.'}${L.live ? '' : ' No live times for this train yet: times shown are the timetable.'}`.replace(/\s+/g, ' ').trim(),
-    credit: NSW_CREDIT
+    liveNote: `Timetable and live times from ${nsw.cfg.who}, in ${nsw.cfg.city} time. ${notes.join(' ')} ${L.pos ? `Position from ${nsw.cfg.who}'s live feed, reported in the last 3 minutes.` : 'No live position for this train just now.'}${L.live ? '' : ' No live times for this train yet: times shown are the timetable.'}`.replace(/\s+/g, ' ').trim(),
+    credit: nsw.cfg.credit
   };
 }
