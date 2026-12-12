@@ -357,7 +357,7 @@ if (live) {
       const extra = spanishTrainsIn(es, box);
       return { ...r, total: (r.total || 0) + extra.length, trains: [...(r.trains || []), ...extra].sort((a, b) => (b.delay ?? -99) - (a.delay ?? -99)).slice(0, max) };
     },
-    board: (crs, type) => (isEs(crs) ? esBoard(es, crs, type) : withNl.board(crs, type)),
+    board: (crs, type) => (isEs(crs) ? esBoard(es, crs, type) : /^ES\d+$/.test(crs) && !es.stations.size ? { error: es.error || 'The Spanish timetable is still loading (a few minutes after an update). Try again shortly.' } : withNl.board(crs, type)),
     train: (id) => (String(id).startsWith('es:') ? esTrain(es, id) : withNl.train(id)),
     service: (crs, type, id) => (String(id).startsWith('es:') ? esTrain(es, id) : withNl.service(crs, type, id))
   };
@@ -444,7 +444,7 @@ if (live) {
       const extra = nswTrainsIn(nsw, box);
       return { ...r, total: (r.total || 0) + extra.length, trains: [...(r.trains || []), ...extra].sort((a, b) => (b.delay ?? -99) - (a.delay ?? -99)).slice(0, max) };
     },
-    board: (crs, type) => (isNsw(crs) ? nswBoard(nsw, crs, type) : withCh.board(crs, type)),
+    board: (crs, type) => (isNsw(crs) ? nswBoard(nsw, crs, type) : /^NSW\d+$/.test(crs) ? { error: nsw.error || 'The Sydney timetable is still loading (a few minutes after an update). Try again shortly.' } : withCh.board(crs, type)),
     train: (id) => (String(id).startsWith('nsw:') ? nswTrain(nsw, id) : withCh.train(id)),
     service: (crs, type, id) => (String(id).startsWith('nsw:') ? nswTrain(nsw, id) : withCh.service(crs, type, id))
   };
