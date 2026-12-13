@@ -46,6 +46,7 @@ export async function loadQld(qld, now = Date.now()) {
 export async function pollQldRt(qld) {
   const get = (p) => qldFeed(p).then((f) => { qld.feeds[p] = null; return f; }).catch((e) => { qld.feeds[p] = e.message; return null; });
   const [vp, tu, al] = await Promise.all(['VehiclePositions/Rail', 'TripUpdates/Rail', 'alerts'].map(get));
+  qld.raw = { positions: vp ? (vp.entity || []).length : null, tripUpdates: tu ? (tu.entity || []).length : null, sampleTrip: tu && tu.entity && tu.entity[0] && tu.entity[0].tripUpdate ? tu.entity[0].tripUpdate.trip.tripId : null };
   if (!vp && !tu) throw new Error(qld.feeds['TripUpdates/Rail'] || 'Translink live feed unavailable');
   // alerts cover buses and ferries too: only those naming a train line are kept (by route, below)
   if (al) al.entity = (al.entity || []).filter((e) => e.alert && (e.alert.informedEntity || []).some((x) => x.routeId && qld.routes.has(x.routeId)));
