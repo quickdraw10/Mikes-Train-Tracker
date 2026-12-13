@@ -48,7 +48,9 @@ function startDemo() {
 let stream = null, streamPanel = -1;
 function connect() {
   if (API_BASE === null || typeof EventSource === 'undefined') return startDemo();
-  const check = () => fetch(API_BASE + '/api/health', { cache: 'no-store', signal: AbortSignal.timeout(8000) })
+  // (a plain timer rather than AbortSignal.timeout, which older iPhones don't have)
+  const timed = (url) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), 8000); return fetch(url, { cache: 'no-store', signal: c.signal }).finally(() => clearTimeout(t)); };
+  const check = () => timed(API_BASE + '/api/health')
     .then((r) => { if (!r.ok) throw new Error(); api.useServer(API_BASE); if (ui.source !== 'server') { ui.source = 'server'; render(); } syncStream(); })
     .catch(() => { if (ui.source !== 'offline') { ui.source = 'offline'; api.useOffline(API_BASE); render(); } setTimeout(check, 15000); });
   check();
