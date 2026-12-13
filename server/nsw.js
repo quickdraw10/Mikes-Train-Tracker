@@ -75,13 +75,12 @@ const secsOf = (t) => { const m = /^\s*(\d+):(\d\d):(\d\d)/.exec(t || ''); retur
 const clockOf = (ms, tz = NSW_TZ) => new Date(ms).toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 // GTFS times count from noon minus 12 hours, which is midnight except on clock-change days
 export function noonMinus12(ymd, tz = NSW_TZ) {
+  // the zone's offset at local noon that day (works either side of UTC and across month ends)
   const guess = Date.parse(ymd + 'T12:00:00Z');
-  const t = new Date(guess).toLocaleString('en-US', { timeZone: tz, hour12: false, hour: '2-digit', minute: '2-digit', day: '2-digit' });
-  const m = /(\d+),?\s+(\d+):(\d+)/.exec(t);
-  const day = +m[1], h = +m[2] % 24, mi = +m[3];
-  const utcDay = new Date(guess).getUTCDate();
-  const offMin = (day - utcDay) * 1440 + (h - 12) * 60 + mi; // Australia is ahead of UTC
-  return guess - offMin * 60000 - 12 * 3600000;
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+    .formatToParts(new Date(guess)).map((x) => [x.type, x.value]));
+  const offMs = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute) - guess;
+  return guess - offMs - 12 * 3600000;
 }
 export const splitCsv = (line) => {
   const out = []; let cur = '', q = false;

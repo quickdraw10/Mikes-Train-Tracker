@@ -4,14 +4,14 @@ import GtfsRealtimeBindings from 'gtfs-realtime-bindings';
 import { createNsw, readNswZip, finishNsw, applyNswRt, nswDate } from './nsw.js';
 
 const UA = { 'user-agent': 'MikesTrainTracker/1.0' };
-async function feed(url) {
-  const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(30000) });
-  if (!res.ok) throw new Error(`${new URL(url).host} returned ${res.status}`);
+async function feed(url, headers = {}) {
+  const res = await fetch(url, { headers: { ...UA, ...headers }, signal: AbortSignal.timeout(30000) });
+  if (!res.ok) throw new Error(`${new URL(url).host} returned ${res.status}${res.status === 401 || res.status === 403 ? ' (key not accepted)' : ''}`);
   const buf = new Uint8Array(await res.arrayBuffer());
   return GtfsRealtimeBindings.transit_realtime.FeedMessage.toObject(GtfsRealtimeBindings.transit_realtime.FeedMessage.decode(buf), { longs: Number, enums: String });
 }
 
-// spec: { cfg, gtfs: url, vp: [urls], tu: [urls], al: [urls], fix(feed, net) }
+// spec: { cfg, gtfs: url, vp: [urls], tu: [urls], al: [urls], fix(feed, net), headers() }
 export function gtfsNet(spec) {
   const net = createNsw(spec.cfg);
   net.load = async (now = Date.now()) => {
@@ -28,7 +28,7 @@ export function gtfsNet(spec) {
     return { stations: net.stations.size, trips: net.trips.size };
   };
   net.poll = async () => {
-    const get = (u) => feed(u).then((f) => { net.feeds[u] = null; return spec.fix ? spec.fix(f, net) : f; }).catch((e) => { net.feeds[u] = e.message; return null; });
+    const get = (u) => feed(u, spec.headers ? spec.headers() : {}).then((f) => { net.feeds[u] = null; return spec.fix ? spec.fix(f, net) : f; }).catch((e) => { net.feeds[u] = e.message; return null; });
     const [vp, tu, al] = await Promise.all([spec.vp || [], spec.tu || [], spec.al || []].map((list) => Promise.all(list.map(get))));
     const ok = (l) => l.filter(Boolean);
     const e0 = (ok(tu)[0] || {}).entity || [];

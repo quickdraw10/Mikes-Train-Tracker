@@ -41,6 +41,7 @@ import { createQld, loadQld, pollQldRt } from './qld.js';
 import { probe5 } from './probe5.js';
 import { lirr, mnr } from './us.js';
 import { pid } from './cz.js';
+import { akl } from './nz.js';
 import { createHongKong, loadHongKong, hkBoard, hkTrain } from './hk.js';
 import { noProbe, createNorway, loadNoStations, pollNoPositions, norwegianTrainsIn, noBoard, noTrain } from './no.js';
 import { nswProbe, createNsw, loadNsw, pollNswRt, nswTrainsIn, nswBoard, nswTrain, nswDate } from './nsw.js';
@@ -548,7 +549,8 @@ if (live) {
   const NETS = [
     { net: lirr, name: 'lirr', label: 'the MTA', bounds: [40.5, -74.1, 41.2, -71.8], delay: 11 * 60000 },
     { net: mnr, name: 'mnr', label: 'the MTA', bounds: [40.7, -74.3, 42.0, -72.8], delay: 12 * 60000 },
-    { net: pid, name: 'pid', label: 'PID', bounds: [49.4, 13.3, 50.6, 15.6], delay: 13 * 60000 }
+    { net: pid, name: 'pid', label: 'PID', bounds: [49.4, 13.3, 50.6, 15.6], delay: 13 * 60000 },
+    ...(process.env.AT_KEY ? [{ net: akl, name: 'akl', label: 'Auckland Transport', bounds: [-37.4, 174.4, -36.6, 175.1], delay: 14 * 60000 }] : [])
   ];
   gtfsNets = NETS;
   for (const n of NETS) {
@@ -605,7 +607,7 @@ function stillLoading() {
   if (raw.mode !== 'live') return [];
   const nets = [['Ireland', ieState], ['Eurostar', ezState], ['Finland', fiState], ['Netherlands', nlState], ['Spain', esState], ['Germany', deState], ['Sweden', seState],
     ['Switzerland', chState], ['Norway', noState], ['Sydney', nswState], ['Melbourne', vicState], ['Brisbane', qldState], ['Hong Kong', hkState],
-    ...gtfsNets.map((n) => [n.name === 'pid' ? 'Prague' : n.name === 'lirr' ? 'Long Island Rail Road' : 'Metro-North', n.net])];
+    ...gtfsNets.map((n) => [{ pid: 'Prague', lirr: 'Long Island Rail Road', mnr: 'Metro-North', akl: 'Auckland' }[n.name] || n.name, n.net])];
   return nets.filter(([, st]) => st && st.stations && st.stations.size === 0 && !(st.error && /No .* (key|token)/i.test(st.error))).map(([name]) => name);
 }
 // each phone gets only the panel it is showing (the rest by name only), at most every 2 seconds
@@ -832,7 +834,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/api/de-debug') return json(200, deState ? { keys: Boolean(process.env.DB_CLIENT_ID && process.env.DB_API_KEY), stations: deState.stations.size, sample: [...deState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), boardsCached: deState.boards.size, callsSinceStart: deState.calls, error: deState.error } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/countries') return json(200, raw.mode !== 'live' ? { gb: true } : {
     gb: true, ie: Boolean(ieState && ieState.stations.size), ez: Boolean(ezState && ezState.stations.size), nl: Boolean(nlState && nlState.stations.size),
-    de: Boolean(deState && deState.stations.size), es: Boolean(esState && esState.stations.size), se: Boolean(seState && seState.stations.size), ch: Boolean(chState && chState.stations.size), no: Boolean(noState && noState.stations.size), us: gtfsNets.some((n) => n.name !== 'pid' && n.net.stations.size), cz: gtfsNets.some((n) => n.name === 'pid' && n.net.stations.size), hk: Boolean(hkState && hkState.stations.size), au: Boolean((nswState && nswState.stations.size) || (vicState && vicState.stations.size) || (qldState && qldState.stations.size)), fi: Boolean(fiState && fiState.stations.size), loading: stillLoading() });
+    de: Boolean(deState && deState.stations.size), es: Boolean(esState && esState.stations.size), se: Boolean(seState && seState.stations.size), ch: Boolean(chState && chState.stations.size), no: Boolean(noState && noState.stations.size), us: gtfsNets.some((n) => (n.name === 'lirr' || n.name === 'mnr') && n.net.stations.size), cz: gtfsNets.some((n) => n.name === 'pid' && n.net.stations.size), nz: gtfsNets.some((n) => n.name === 'akl' && n.net.stations.size), hk: Boolean(hkState && hkState.stations.size), au: Boolean((nswState && nswState.stations.size) || (vicState && vicState.stations.size) || (qldState && qldState.stations.size)), fi: Boolean(fiState && fiState.stations.size), loading: stillLoading() });
   if (url.pathname === '/api/se-debug') return json(200, seState ? { key: Boolean(process.env.TRAFIKVERKET_KEY), stations: seState.stations.size, sample: [...seState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), positions: seState.positions.length, positionsAt: seState.posAt ? new Date(seState.posAt).toISOString() : null, callsSinceStart: seState.calls, error: seState.error, positionsError: seState.posError, sampleOnMap: swedishTrainsIn(seState, { w: 10, s: 55, e: 25, n: 70 }).slice(0, 2) } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/ch-debug') return json(200, chState ? { key: Boolean(process.env.SWISS_OJP_KEY), stations: chState.stations.size, stationSource: chState.stationSource, stationNote: chState.stationNote, sample: [...chState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), callsSinceStart: chState.calls, error: chState.error } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/ch-probe') return chProbe().then((o) => json(200, o)).catch((e) => json(500, { error: e.message }));
