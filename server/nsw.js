@@ -200,7 +200,7 @@ export function finishNsw(nsw, acc, dates) {
   nsw.stations = new Map();
   for (const sid of byStation.keys()) {
     const s = acc.stops.get(sid);
-    if (s) nsw.stations.set(nsw.cfg.codeOf(sid), { crs: nsw.cfg.codeOf(sid), name: ((nsw.cfg.rename || {})[s.name] || s.name).replace(/( Railway)? Station$/i, ''), lat: s.lat, lon: s.lon, country: nsw.cfg.country || 'au', sid });
+    if (s) nsw.stations.set(nsw.cfg.codeOf(sid), { crs: nsw.cfg.codeOf(sid), name: ((nsw.cfg.rename || {})[s.name] || s.name).replace(/( Railway| Train)? Station$| Train$/i, ''), lat: s.lat, lon: s.lon, country: nsw.cfg.country || 'au', sid });
   }
   nsw.loadedAt = Date.now(); nsw.error = null;
 }
@@ -219,7 +219,7 @@ export async function loadNsw(nsw, now = Date.now()) {
 
 // ---- live ----
 // a notice's headline, or its description when the headline is only a label like "Planned Works"
-const plain = (tr) => ((tr && tr.translation) || []).filter((x) => x.language !== 'en/html').map((x) => x.text).filter(Boolean)[0] || null;
+const plain = (tr) => [].concat((tr && tr.translation) || []).filter((x) => x.language !== 'en/html').map((x) => x.text).filter(Boolean)[0] || null;
 function alertText(a) {
   const head = plain(a.headerText), desc = plain(a.descriptionText);
   if (head && (head.length >= 30 || !desc)) return head;
@@ -241,8 +241,9 @@ export function applyNswRt(nsw, { vp = [], tu = [], al = null }, now = Date.now(
     const t = e.tripUpdate;
     if (!t || !t.trip || !nsw.trips.has(t.trip.tripId)) continue;
     updates.set(t.trip.tripId, {
-      cancelled: t.trip.scheduleRelationship === 'CANCELED', ts: (t.timestamp || 0) * 1000,
-      stus: (t.stopTimeUpdate || []).map((s) => ({ stopId: s.stopId, seq: s.stopSequence || null, skipped: s.scheduleRelationship === 'SKIPPED',
+      // (JSON feeds may give enums as numbers and a single update as an object rather than a list)
+      cancelled: t.trip.scheduleRelationship === 'CANCELED' || t.trip.scheduleRelationship === 3, ts: (t.timestamp || 0) * 1000,
+      stus: [].concat(t.stopTimeUpdate || []).map((s) => ({ stopId: s.stopId != null ? String(s.stopId) : null, seq: s.stopSequence || null, skipped: s.scheduleRelationship === 'SKIPPED' || s.scheduleRelationship === 1,
         arrDelay: s.arrival && s.arrival.delay != null ? s.arrival.delay : null, depDelay: s.departure && s.departure.delay != null ? s.departure.delay : null,
         arrTime: s.arrival && s.arrival.time ? s.arrival.time * 1000 : null, depTime: s.departure && s.departure.time ? s.departure.time * 1000 : null }))
     });
@@ -250,7 +251,7 @@ export function applyNswRt(nsw, { vp = [], tu = [], al = null }, now = Date.now(
   if (vp.length) nsw.positions = positions;
   if (tu.length) nsw.updates = updates;
   if (al) nsw.alerts = ((al && al.entity) || []).map((e) => e.alert).filter(Boolean).filter((a) => !(a.activePeriod || []).length || a.activePeriod.some((p) => (!p.start || p.start * 1000 <= now + 4 * 3600000) && (!p.end || p.end * 1000 >= now))).map((a) => ({
-    routes: new Set((a.informedEntity || []).map((x) => x.routeId).filter(Boolean)), stops: new Set((a.informedEntity || []).map((x) => x.stopId).filter(Boolean)),
+    routes: new Set((a.informedEntity || []).map((x) => x.routeId).filter((x) => x != null).map(String)), stops: new Set((a.informedEntity || []).map((x) => x.stopId).filter((x) => x != null).map(String)),
     text: alertText(a)
   })).filter((a) => a.text);
   nsw.rtAt = now; nsw.rtError = null;
@@ -310,7 +311,7 @@ export function liveOf(nsw, t, now = Date.now(), base = baseOf(t, now, nsw.cfg.t
 }
 
 const routeOf = (nsw, t) => nsw.routes.get(t.route) || {};
-const stName = (nsw, sid) => { const p = nsw.parentOf(sid); const s = nsw.stops.get(p) || nsw.stops.get(sid); return s ? ((nsw.cfg.rename || {})[s.name] || s.name).replace(/( Railway)? Station$/i, '') : sid; };
+const stName = (nsw, sid) => { const p = nsw.parentOf(sid); const s = nsw.stops.get(p) || nsw.stops.get(sid); return s ? ((nsw.cfg.rename || {})[s.name] || s.name).replace(/( Railway| Train)? Station$| Train$/i, '') : sid; };
 const platformOf = (nsw, sid) => {
   const s = nsw.stops.get(sid);
   if (!s) return null;
