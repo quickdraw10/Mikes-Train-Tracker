@@ -24,6 +24,9 @@ export const nsrOf = (code) => 'NSR:StopPlace:' + String(code).slice(3);
 const clock = (iso) => (iso ? new Date(iso).toLocaleTimeString('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : null);
 const dayOf = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: TZ });
 const lateMins = (exp, aim) => (exp && aim ? Math.round((Date.parse(exp) - Date.parse(aim)) / 60000) : null);
+// "Skien stasjon" -> "Skien"; "VY" -> "Vy"
+export const nm = (n) => (n ? String(n).replace(/\s+(stasjon|holdeplass)$/i, '') : n);
+const opName = (o) => (o && o.name ? (o.name === 'VY' ? 'Vy' : o.name) : null);
 const en = (list) => { const l = list || []; const e = l.find((x) => /^en/i.test(x.language || '')); return (e || l[0] || {}).value || null; };
 
 export function createNorway() {
@@ -38,7 +41,7 @@ export function setNoStations(no, lines) {
     const sp = q && q.stopPlace;
     if (!sp || !sp.id || sp.latitude == null) continue;
     const code = noCode(sp.id);
-    if (!no.stations.has(code)) no.stations.set(code, { crs: code, name: sp.name, lat: sp.latitude, lon: sp.longitude, country: 'no', nsr: sp.id });
+    if (!no.stations.has(code)) no.stations.set(code, { crs: code, name: nm(sp.name), lat: sp.latitude, lon: sp.longitude, country: 'no', nsr: sp.id });
   }
   return no.stations.size;
 }
@@ -69,8 +72,8 @@ export function norwegianTrainsIn(no, box, now = Date.now()) {
   return no.positions.filter((p) => now - p.ts <= POS_FRESH && p.location.latitude >= box.s && p.location.latitude <= box.n && p.location.longitude >= box.w && p.location.longitude <= box.e)
     .map((p) => ({
       id: `no:${p.serviceJourney.date || dayOf(now)}:${p.serviceJourney.id}`, code: (p.line && p.line.publicCode) || 'Train', lat: p.location.latitude, lon: p.location.longitude,
-      delay: p.delay != null ? Math.round(p.delay / 60) : null, cancelled: false, band: null, toc: p.operator ? p.operator.name : null, tocCode: null,
-      origin: p.originName || null, dest: p.destinationName || null, heading: p.bearing ?? null, ageSec: Math.round((now - p.ts) / 1000), country: 'no'
+      delay: p.delay != null ? Math.round(p.delay / 60) : null, cancelled: false, band: null, toc: opName(p.operator), tocCode: null,
+      origin: nm(p.originName) || null, dest: nm(p.destinationName) || null, heading: p.bearing ?? null, ageSec: Math.round((now - p.ts) / 1000), country: 'no'
     }));
 }
 
@@ -108,14 +111,14 @@ export function boardFromEntur(no, code, type, sp, now = Date.now()) {
       id, headcode: line.publicCode || (bus ? 'Bus' : ''), bus, booked: clock(aim),
       expected: c.cancellation ? 'Cancelled' : !live ? null : late >= 1 ? clock(exp) : 'On time', delay: live ? late : null,
       cancelled: Boolean(c.cancellation), noLive: !live && !c.cancellation, departed,
-      place: type === 'arr' ? (stops[0] ? stops[0].name : null) : (c.destinationDisplay && c.destinationDisplay.frontText) || (stops.length ? stops[stops.length - 1].name : null),
-      platform: (c.quay && c.quay.publicCode) || null, toc: line.operator ? line.operator.name : null, tocCode: null,
-      calls: type === 'dep' && here >= 0 ? stops.slice(here + 1).map((s) => ({ name: s.name, time: null })) : null,
+      place: nm(type === 'arr' ? (stops[0] ? stops[0].name : null) : (c.destinationDisplay && c.destinationDisplay.frontText) || (stops.length ? stops[stops.length - 1].name : null)),
+      platform: (c.quay && c.quay.publicCode) || null, toc: opName(line.operator), tocCode: null,
+      calls: type === 'dep' && here >= 0 ? stops.slice(here + 1).map((s) => ({ name: nm(s.name), time: null })) : null,
       reason: reason.join(' · ') || (c.predictionInaccurate && live ? 'Live times may be less certain' : null)
     };
     services.push(row);
   }
-  return { mode: 'live', source: 'entur', crs: code, name: st ? st.name : (sp && sp.name) || code, type, services, messages: [...msgs].slice(0, 3), credit: NO_CREDIT, timeNote: 'Norwegian time', window: 180 };
+  return { mode: 'live', source: 'entur', crs: code, name: st ? st.name : nm(sp && sp.name) || code, type, services, messages: [...msgs].slice(0, 3), credit: NO_CREDIT, timeNote: 'Norwegian time', window: 180 };
 }
 export async function noBoard(no, code, type = 'dep') {
   const st = no.stations.get(code);
@@ -146,7 +149,7 @@ export function detailFromEntur(no, id, sj, now = Date.now()) {
     const passed = Boolean(act || (i < n - 1 && calls[i].actualDepartureTime));
     const sp = (c.quay && c.quay.stopPlace) || {};
     return {
-      name: sp.name || '?', crs: sp.id && no.stations.has(noCode(sp.id)) ? noCode(sp.id) : null, booked: clock(aim),
+      name: nm(sp.name) || '?', crs: sp.id && no.stations.has(noCode(sp.id)) ? noCode(sp.id) : null, booked: clock(aim),
       actual: act ? clock(act) : null, expected: !act && c.realtime && exp ? (lateMins(exp, aim) >= 1 ? clock(exp) : 'On time') : null,
       depBooked: !first && i < n - 1 && c.aimedDepartureTime !== c.aimedArrivalTime ? clock(c.aimedDepartureTime) : null, depActual: !first && c.actualDepartureTime ? clock(c.actualDepartureTime) : null,
       state: passed ? 'passed' : 'due', pass: false, platform: (c.quay && c.quay.publicCode) || null, cancelled: Boolean(c.cancellation),
@@ -160,7 +163,7 @@ export function detailFromEntur(no, id, sj, now = Date.now()) {
   const reasons = [...new Set(calls.flatMap((c) => (c.situations || []).map((s) => en(s.summary))).filter(Boolean))];
   const line = sj.line || {};
   return {
-    mode: 'live', source: 'entur', natId: id, code: line.publicCode || 'Train', operator: `${line.operator ? line.operator.name : ''}${line.name ? ' · ' + line.name : ''}`.replace(/^ · /, ''),
+    mode: 'live', source: 'entur', natId: id, code: line.publicCode || 'Train', operator: `${opName(line.operator) || ''}${line.name ? ' · ' + line.name : ''}`.replace(/^ · /, ''),
     origin: stops[0].name, dest: stops[n - 1].name, delay: next ? next.late : lastP ? lastP.late : null, cancelled: calls.every((c) => c.cancellation), matched: true,
     stops, next, terminated: passedIdx === n - 1, last: lastP ? { name: lastP.name, event: passedIdx === n - 1 ? 'Arrived' : 'Left', at: lastP.depActual || lastP.actual } : null,
     gps: pos ? { lat: pos.location.latitude, lon: pos.location.longitude } : null, delayReason: reasons.slice(0, 2).join(' · ') || null,
