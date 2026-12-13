@@ -18,7 +18,7 @@ export const COUNTRIES = [
   { id: 'us', abbr: 'US', name: 'USA (New York)', operators: ['Long Island Rail Road', 'Metro-North'], map: true, boards: true, extra: 'Live positions, delays and every stop', bounds: [[40.5, -74.3], [42.0, -71.8]] },
   { id: 'cz', abbr: 'CZ', name: 'Czech Republic (Prague region)', operators: ['České dráhy', 'other PID train operators'], map: true, boards: true, extra: 'Live positions, delays and every stop', bounds: [[49.4, 13.3], [50.6, 15.6]] },
   { id: 'hk', abbr: 'HK', name: 'Hong Kong', operators: ['MTR'], map: false, boards: true, extra: 'Next four trains each way at every MTR station', bounds: [[22.15, 113.83], [22.57, 114.41]] },
-  { id: 'nz', abbr: 'NZ', name: 'New Zealand (Auckland)', operators: ['Auckland One Rail (AT Metro)'], map: true, boards: true, extra: 'Live positions, delays and every stop', bounds: [[-37.4, 174.4], [-36.6, 175.1]] },
+  { id: 'nz', abbr: 'NZ', name: 'New Zealand (Auckland, Wellington)', operators: ['Auckland One Rail (AT Metro)', 'Metlink'], map: true, boards: true, extra: 'Live positions, delays and every stop', bounds: [[-41.4, 174.4], [-36.6, 175.8]] },
   { id: 'ch', abbr: 'CH', name: 'Switzerland', operators: ['SBB', 'BLS', 'Rhaetian Railway', 'and others'], map: false, boards: true, extra: 'Every stop, live, on the train page', bounds: [[45.8, 5.95], [47.85, 10.5]] },
   { id: 'fi', abbr: 'FI', name: 'Finland', operators: ['VR'], map: true, boards: true, bounds: [[59.7, 20.5], [70.1, 31.6]] }
 ];

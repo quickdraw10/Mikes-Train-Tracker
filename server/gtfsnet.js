@@ -3,11 +3,14 @@
 import GtfsRealtimeBindings from 'gtfs-realtime-bindings';
 import { createNsw, readNswZip, finishNsw, applyNswRt, nswDate } from './nsw.js';
 
+const camel = (o) => (Array.isArray(o) ? o.map(camel) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k.replace(/_([a-z])/g, (_, c) => c.toUpperCase()), camel(v)])) : typeof o === 'string' && /^\d{9,11}$/.test(o) ? Number(o) : o);
 const UA = { 'user-agent': 'MikesTrainTracker/1.0' };
 async function feed(url, headers = {}) {
   const res = await fetch(url, { headers: { ...UA, ...headers }, signal: AbortSignal.timeout(30000) });
   if (!res.ok) throw new Error(`${new URL(url).host} returned ${res.status}${res.status === 401 || res.status === 403 ? ' (key not accepted)' : ''}`);
   const buf = new Uint8Array(await res.arrayBuffer());
+  // some services (Metlink) answer in JSON: the same fields, written with underscores
+  if (buf[0] === 0x7b) return camel(JSON.parse(new TextDecoder().decode(buf)));
   return GtfsRealtimeBindings.transit_realtime.FeedMessage.toObject(GtfsRealtimeBindings.transit_realtime.FeedMessage.decode(buf), { longs: Number, enums: String });
 }
 
