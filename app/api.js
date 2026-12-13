@@ -121,4 +121,4 @@ export async function tflStatus() {
 }
 
 // which countries are running: { gb: true, nl: true, ... }
-export const countries = () => get('/api/countries');
+export const countries = async () => { await ready; if (mode !== 'server') return {}; return get('/api/countries'); };
