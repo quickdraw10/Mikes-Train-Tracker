@@ -31,6 +31,8 @@ export function gtfsNet(spec) {
     const get = (u) => feed(u).then((f) => { net.feeds[u] = null; return spec.fix ? spec.fix(f, net) : f; }).catch((e) => { net.feeds[u] = e.message; return null; });
     const [vp, tu, al] = await Promise.all([spec.vp || [], spec.tu || [], spec.al || []].map((list) => Promise.all(list.map(get))));
     const ok = (l) => l.filter(Boolean);
+    const e0 = (ok(tu)[0] || {}).entity || [];
+    net.rawSample = { liveTrips: e0.slice(0, 3).map((e) => e.tripUpdate && e.tripUpdate.trip), timetableTrips: [...net.trips.values()].slice(0, 3).map((t) => ({ id: t.id, short: t.short })) };
     if (!ok(vp).length && !ok(tu).length) throw new Error(Object.values(net.feeds).find(Boolean) || 'live feed unavailable');
     applyNswRt(net, { vp: ok(vp), tu: ok(tu), al: ok(al)[0] || null });
   };
@@ -42,6 +44,6 @@ export function gtfsNet(spec) {
   };
   net.debug = (box, trainsIn) => ({ stations: net.stations.size, sample: [...net.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), trips: net.trips.size, dates: net.dates,
     timetableLoaded: net.loadedAt ? new Date(net.loadedAt).toISOString() : null, positions: net.positions.size, onMapNow: trainsIn(net, box).length, updates: net.updates.size, alerts: net.alerts.length,
-    liveAt: net.rtAt ? new Date(net.rtAt).toISOString() : null, feedErrors: Object.fromEntries(Object.entries(net.feeds).filter(([, v]) => v)), error: net.error, liveError: net.rtError });
+    liveAt: net.rtAt ? new Date(net.rtAt).toISOString() : null, feedErrors: Object.fromEntries(Object.entries(net.feeds).filter(([, v]) => v)), error: net.error, liveError: net.rtError, rawSample: net.rawSample || null });
   return net;
 }

@@ -41,6 +41,7 @@ import { createQld, loadQld, pollQldRt } from './qld.js';
 import { probe5 } from './probe5.js';
 import { lirr, mnr } from './us.js';
 import { pid } from './cz.js';
+import { createHongKong, loadHongKong, hkBoard, hkTrain } from './hk.js';
 import { noProbe, createNorway, loadNoStations, pollNoPositions, norwegianTrainsIn, noBoard, noTrain } from './no.js';
 import { nswProbe, createNsw, loadNsw, pollNswRt, nswTrainsIn, nswBoard, nswTrain, nswDate } from './nsw.js';
 import { chProbe, createSwitzerland, loadSwissStations, loadBundledSwiss, chBoard, chTrain } from './ch.js';
@@ -80,6 +81,7 @@ let vicState = null;
 let qldState = null;
 let noState = null;
 let gtfsNets = [];
+let hkState = null;
 let natState = null; // Great Britain trains, for /api/route-trains
 let panelDebug = null;
 let smartNames = null; // SMART station names / areas / STANOX, for /api/smart-find
@@ -567,6 +569,24 @@ if (live) {
       service: (crs, type, id) => (String(id).startsWith(n.net.cfg.idp + ':') ? nswTrain(n.net, id) : prev.service(crs, type, id))
     };
   }
+
+  // ---- Hong Kong: MTR next trains (no key). Boards only ----
+  const hk = createHongKong();
+  hkState = hk;
+  {
+    const hkLoad = () => loadHongKong(hk).then((n) => console.log(`[hk] ${n} stations`)).catch((e) => { hk.error = e.message; setTimeout(hkLoad, 30 * 60000); });
+    hkLoad();
+    setInterval(hkLoad, 7 * 24 * 3600000);
+  }
+  {
+    const prev = national;
+    national = {
+      ...prev,
+      board: (crs, type) => (hk.stations.has(crs) ? hkBoard(hk, crs, type) : prev.board(crs, type)),
+      train: (id) => (String(id).startsWith('hk:') ? hkTrain() : prev.train(id)),
+      service: (crs, type, id) => (String(id).startsWith('hk:') ? hkTrain() : prev.service(crs, type, id))
+    };
+  }
 } else {
   const sim = createSim();
   raw = sim.raw;
@@ -676,10 +696,10 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/api/stations-extra') {
     // stations outside Great Britain the app can show. It's large and rarely changes: phones keep
     // their copy and only download it again when it has changed.
-    const sig = [ieState, tflState, ezState, fiState, nlState, esState, deState, seState, chState, nswState, vicState, qldState, noState, ...gtfsNets.map((n) => n.net)].map((x) => (x && x.stations ? x.stations.size : 0)).join('.') + '.' + Math.floor(Date.now() / 86400000);
+    const sig = [ieState, tflState, ezState, fiState, nlState, esState, deState, seState, chState, nswState, vicState, qldState, noState, ...gtfsNets.map((n) => n.net), hkState].map((x) => (x && x.stations ? x.stations.size : 0)).join('.') + '.' + Math.floor(Date.now() / 86400000);
     const tag = '"x' + sig + '"';
     if (req.headers['if-none-match'] === tag) { res.writeHead(304, { ETag: tag, 'Cache-Control': 'no-cache' }); return res.end(); }
-    return json(200, { stations: [...(ieState ? ieState.stations.values() : []), ...(tflState ? [...tflState.stations.values()].map(({ lines, ...s }) => ({ ...s, lines, nLines: lines.length })) : []), ...(ezState ? [...ezState.stations.values()].map(({ id, tz, ...s }) => ({ ...s, name: s.name + ' (Eurostar)' })) : []), ...(fiState ? fiState.stations.values() : []), ...(nlState ? nlState.stations.values() : []), ...(esState ? [...esState.stations.values()].map(({ sid, ...s }) => s) : []), ...(deState ? [...deState.stations.values()].map(({ eva, ...s }) => s) : []), ...(seState ? [...seState.stations.values()].map(({ sig, ...s }) => s) : []), ...(chState ? [...chState.stations.values()].map(({ num, ...s }) => s) : []), ...(nswState ? [...nswState.stations.values()].map(({ sid, ...s }) => s) : []), ...(vicState ? [...vicState.stations.values()].map(({ sid, ...s }) => s) : []), ...(qldState ? [...qldState.stations.values()].map(({ sid, ...s }) => s) : []), ...(noState ? [...noState.stations.values()].map(({ nsr, ...s }) => s) : []), ...gtfsNets.flatMap((n) => [...n.net.stations.values()].map(({ sid, ...s }) => s))] }, { ETag: tag, 'Cache-Control': 'no-cache' });
+    return json(200, { stations: [...(ieState ? ieState.stations.values() : []), ...(tflState ? [...tflState.stations.values()].map(({ lines, ...s }) => ({ ...s, lines, nLines: lines.length })) : []), ...(ezState ? [...ezState.stations.values()].map(({ id, tz, ...s }) => ({ ...s, name: s.name + ' (Eurostar)' })) : []), ...(fiState ? fiState.stations.values() : []), ...(nlState ? nlState.stations.values() : []), ...(esState ? [...esState.stations.values()].map(({ sid, ...s }) => s) : []), ...(deState ? [...deState.stations.values()].map(({ eva, ...s }) => s) : []), ...(seState ? [...seState.stations.values()].map(({ sig, ...s }) => s) : []), ...(chState ? [...chState.stations.values()].map(({ num, ...s }) => s) : []), ...(nswState ? [...nswState.stations.values()].map(({ sid, ...s }) => s) : []), ...(vicState ? [...vicState.stations.values()].map(({ sid, ...s }) => s) : []), ...(qldState ? [...qldState.stations.values()].map(({ sid, ...s }) => s) : []), ...(noState ? [...noState.stations.values()].map(({ nsr, ...s }) => s) : []), ...gtfsNets.flatMap((n) => [...n.net.stations.values()].map(({ sid, ...s }) => s)), ...(hkState ? [...hkState.stations.values()].map(({ code, lines, ...s }) => s) : [])] }, { ETag: tag, 'Cache-Control': 'no-cache' });
   }
   if (url.pathname === '/api/ni-raw') {
     // Fetch Translink's open data (or its Worldline backup) as the server sees it, to
@@ -803,7 +823,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/api/de-debug') return json(200, deState ? { keys: Boolean(process.env.DB_CLIENT_ID && process.env.DB_API_KEY), stations: deState.stations.size, sample: [...deState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), boardsCached: deState.boards.size, callsSinceStart: deState.calls, error: deState.error } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/countries') return json(200, raw.mode !== 'live' ? { gb: true } : {
     gb: true, ie: Boolean(ieState && ieState.stations.size), ez: Boolean(ezState && ezState.stations.size), nl: Boolean(nlState && nlState.stations.size),
-    de: Boolean(deState && deState.stations.size), es: Boolean(esState && esState.stations.size), se: Boolean(seState && seState.stations.size), ch: Boolean(chState && chState.stations.size), no: Boolean(noState && noState.stations.size), us: gtfsNets.some((n) => n.name !== 'pid' && n.net.stations.size), cz: gtfsNets.some((n) => n.name === 'pid' && n.net.stations.size), au: Boolean((nswState && nswState.stations.size) || (vicState && vicState.stations.size) || (qldState && qldState.stations.size)), fi: Boolean(fiState && fiState.stations.size) });
+    de: Boolean(deState && deState.stations.size), es: Boolean(esState && esState.stations.size), se: Boolean(seState && seState.stations.size), ch: Boolean(chState && chState.stations.size), no: Boolean(noState && noState.stations.size), us: gtfsNets.some((n) => n.name !== 'pid' && n.net.stations.size), cz: gtfsNets.some((n) => n.name === 'pid' && n.net.stations.size), hk: Boolean(hkState && hkState.stations.size), au: Boolean((nswState && nswState.stations.size) || (vicState && vicState.stations.size) || (qldState && qldState.stations.size)), fi: Boolean(fiState && fiState.stations.size) });
   if (url.pathname === '/api/se-debug') return json(200, seState ? { key: Boolean(process.env.TRAFIKVERKET_KEY), stations: seState.stations.size, sample: [...seState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), positions: seState.positions.length, positionsAt: seState.posAt ? new Date(seState.posAt).toISOString() : null, callsSinceStart: seState.calls, error: seState.error, positionsError: seState.posError, sampleOnMap: swedishTrainsIn(seState, { w: 10, s: 55, e: 25, n: 70 }).slice(0, 2) } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/ch-debug') return json(200, chState ? { key: Boolean(process.env.SWISS_OJP_KEY), stations: chState.stations.size, stationSource: chState.stationSource, stationNote: chState.stationNote, sample: [...chState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), callsSinceStart: chState.calls, error: chState.error } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/ch-probe') return chProbe().then((o) => json(200, o)).catch((e) => json(500, { error: e.message }));
@@ -811,6 +831,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/api/vic-debug') return json(200, vicState ? { key: Boolean(process.env.VIC_KEY), stations: vicState.stations.size, sample: [...vicState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), trips: vicState.trips.size, dates: vicState.dates, timetableLoaded: vicState.loadedAt ? new Date(vicState.loadedAt).toISOString() : null, positions: vicState.positions.size, onMapNow: nswTrainsIn(vicState, { s: -40, n: -33, w: 140, e: 151 }).length, updates: vicState.updates.size, alerts: vicState.alerts.length, liveAt: vicState.rtAt ? new Date(vicState.rtAt).toISOString() : null, feedErrors: Object.fromEntries(Object.entries(vicState.feeds).filter(([, v]) => v)), error: vicState.error, liveError: vicState.rtError, memoryMB: Math.round(process.memoryUsage().rss / 1e6) } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/qld-debug') return json(200, qldState ? { stations: qldState.stations.size, sample: [...qldState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), trips: qldState.trips.size, dates: qldState.dates, gtfsUrl: qldState.gtfsUrl || null, timetableLoaded: qldState.loadedAt ? new Date(qldState.loadedAt).toISOString() : null, positions: qldState.positions.size, onMapNow: nswTrainsIn(qldState, { s: -29, n: -25, w: 151, e: 154 }).length, updates: qldState.updates.size, alerts: qldState.alerts.length, liveAt: qldState.rtAt ? new Date(qldState.rtAt).toISOString() : null, raw: qldState.raw || null, sampleTimetableTrip: [...qldState.trips.keys()][0] || null, feedErrors: Object.fromEntries(Object.entries(qldState.feeds).filter(([, v]) => v)), error: qldState.error, liveError: qldState.rtError, memoryMB: Math.round(process.memoryUsage().rss / 1e6) } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/no-debug') return json(200, noState ? { stations: noState.stations.size, sample: [...noState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), positions: noState.positions.length, onMapNow: norwegianTrainsIn(noState, { s: 57, n: 72, w: 4, e: 32 }).length, positionsAt: noState.posAt ? new Date(noState.posAt).toISOString() : null, callsSinceStart: noState.calls, error: noState.error, posError: noState.posError } : { note: 'Not running (demo mode)' });
+  if (url.pathname === '/api/hk-debug') return json(200, hkState ? { stations: hkState.stations.size, unmatched: hkState.unmatched, sample: [...hkState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name} ${s.lat},${s.lon}`), calls: hkState.calls, error: hkState.error } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/nets-debug') return json(200, Object.fromEntries(gtfsNets.map((n) => [n.name, n.net.debug({ s: n.bounds[0], w: n.bounds[1], n: n.bounds[2], e: n.bounds[3] }, nswTrainsIn)])));
   if (url.pathname === '/api/probe5') return probe5().then((o) => json(200, o)).catch((e) => json(500, { error: e.message }));
   if (url.pathname === '/api/no-probe') return noProbe().then((o) => json(200, o)).catch((e) => json(500, { error: e.message }));
