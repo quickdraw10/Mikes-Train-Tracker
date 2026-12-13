@@ -69,18 +69,18 @@ import { Unzip, UnzipInflate, DecodeUTF8 } from 'fflate';
 export const NSW_CREDIT = 'Transport for NSW Open Data (CC BY 4.0)';
 const NSW_TZ = 'Australia/Sydney';
 const RAIL_TYPES = new Set(['2', '100', '101', '102', '103', '106', '109', '400']);
-export const nswDate = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: NSW_TZ });
+export const nswDate = (ms, tz = NSW_TZ) => new Date(ms).toLocaleDateString('en-CA', { timeZone: tz });
 const hm = (sec) => { const m = Math.floor(sec / 60); return `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 const secsOf = (t) => { const m = /^\s*(\d+):(\d\d):(\d\d)/.exec(t || ''); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : null; };
-const clockOf = (ms) => new Date(ms).toLocaleTimeString('en-GB', { timeZone: NSW_TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const clockOf = (ms, tz = NSW_TZ) => new Date(ms).toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 // GTFS times count from noon minus 12 hours, which is midnight except on clock-change days
-export function noonMinus12(ymd) {
+export function noonMinus12(ymd, tz = NSW_TZ) {
   const guess = Date.parse(ymd + 'T12:00:00Z');
-  const t = new Date(guess).toLocaleString('en-US', { timeZone: NSW_TZ, hour12: false, hour: '2-digit', minute: '2-digit', day: '2-digit' });
+  const t = new Date(guess).toLocaleString('en-US', { timeZone: tz, hour12: false, hour: '2-digit', minute: '2-digit', day: '2-digit' });
   const m = /(\d+),?\s+(\d+):(\d+)/.exec(t);
   const day = +m[1], h = +m[2] % 24, mi = +m[3];
   const utcDay = new Date(guess).getUTCDate();
-  const offMin = (day - utcDay) * 1440 + (h - 12) * 60 + mi; // Sydney is ahead of UTC
+  const offMin = (day - utcDay) * 1440 + (h - 12) * 60 + mi; // Australia is ahead of UTC
   return guess - offMin * 60000 - 12 * 3600000;
 }
 export const splitCsv = (line) => {
@@ -127,7 +127,7 @@ export async function streamZip(buf, handlers) {
   await Promise.all(done);
 }
 
-export const NSW_CFG = { code: 'NSW', idp: 'nsw', source: 'tfnsw', who: 'Transport for NSW', city: 'Sydney', credit: 'Transport for NSW Open Data (CC BY 4.0)',
+export const NSW_CFG = { tz: NSW_TZ, code: 'NSW', idp: 'nsw', source: 'tfnsw', who: 'Transport for NSW', city: 'Sydney', credit: 'Transport for NSW Open Data (CC BY 4.0)',
   codeOf: (sid) => 'NSW' + sid,
   operatorOf: (r) => (r.agency === 'SydneyTrains' ? 'Sydney Trains' : r.agency === 'NSWTrains' || r.agency === 'NSWTICT' ? 'NSW TrainLink Intercity' : 'NSW TrainLink') };
 export function createNsw(cfg = NSW_CFG) {
@@ -264,12 +264,12 @@ export async function pollNswRt(nsw) {
 // The live picture for one trip: per stop, the delay that applies (GTFS-Realtime: a stop's delay
 // carries on to the stops after it until another stop says otherwise), and which stops are behind it.
 // which day's run of a trip is the current one (a trip id can run on several of the loaded days)
-export function baseOf(t, now = Date.now()) {
+export function baseOf(t, now = Date.now(), tz = NSW_TZ) {
   const first = t.stops[0][2] ?? t.stops[0][1], last = t.stops[t.stops.length - 1][1] ?? t.stops[t.stops.length - 1][2];
-  for (const d of t.on) { const b = noonMinus12(d); if (now >= b + first * 1000 - 3 * 3600000 && now <= b + last * 1000 + 3 * 3600000) return b; }
-  return noonMinus12(t.on.includes(nswDate(now)) ? nswDate(now) : t.on[0]);
+  for (const d of t.on) { const b = noonMinus12(d, tz); if (now >= b + first * 1000 - 3 * 3600000 && now <= b + last * 1000 + 3 * 3600000) return b; }
+  return noonMinus12(t.on.includes(nswDate(now, tz)) ? nswDate(now, tz) : t.on[0], tz);
 }
-export function liveOf(nsw, t, now = Date.now(), base = baseOf(t, now)) {
+export function liveOf(nsw, t, now = Date.now(), base = baseOf(t, now, nsw.cfg.tz)) {
   const u = nsw.updates.get(t.id);
   const p = nsw.positions.get(t.id);
   const fresh = p && now - p.ts < 3 * 60000 ? p : null;
@@ -319,6 +319,7 @@ const operatorOf = (nsw, t) => nsw.cfg.operatorOf(routeOf(nsw, t));
 const OCC = { EMPTY: 'empty', MANY_SEATS_AVAILABLE: 'plenty of seats', FEW_SEATS_AVAILABLE: 'few seats', STANDING_ROOM_ONLY: 'standing room only', CRUSHED_STANDING_ROOM_ONLY: 'very crowded', FULL: 'full' };
 
 export function nswTrainsIn(nsw, box, now = Date.now()) {
+  const tz = nsw.cfg.tz;
   const out = [];
   for (const [tripId, p] of nsw.positions) {
     if (now - p.ts > 3 * 60000) continue; // only positions reported in the last 3 minutes
@@ -335,6 +336,7 @@ export function nswTrainsIn(nsw, box, now = Date.now()) {
 }
 
 export function nswBoard(nsw, code, type = 'dep', now = Date.now()) {
+  const tz = nsw.cfg.tz;
   const st = nsw.stations.get(code);
   if (!st) return { error: 'Unknown station.' };
   const services = [];
@@ -345,10 +347,10 @@ export function nswBoard(nsw, code, type = 'dep', now = Date.now()) {
     const [sid, arr, dep] = t.stops[i];
     const secs = type === 'dep' ? dep ?? arr : arr ?? dep;
     if (secs == null) continue;
-    const ymd = t.on.find((d) => { const at = noonMinus12(d) + secs * 1000; return at > now - 3 * 3600000 && at < now + 5 * 3600000; });
+    const ymd = t.on.find((d) => { const at = noonMinus12(d, tz) + secs * 1000; return at > now - 3 * 3600000 && at < now + 5 * 3600000; });
     if (!ymd) continue;
-    const at = noonMinus12(ymd) + secs * 1000;
-    const L = noonMinus12(ymd) === baseOf(t, now) ? liveOf(nsw, t, now, noonMinus12(ymd)) : { live: false, per: [], skipped: [], behind: -1 };
+    const at = noonMinus12(ymd, tz) + secs * 1000;
+    const L = noonMinus12(ymd, tz) === baseOf(t, now, tz) ? liveOf(nsw, t, now, noonMinus12(ymd, tz)) : { live: false, per: [], skipped: [], behind: -1 };
     const dl = L.per[i] ? (type === 'dep' ? L.per[i].dep : L.per[i].arr) : null;
     const gone = L.behind >= i;
     const shown = at + (dl || 0) * 1000;
@@ -356,7 +358,7 @@ export function nswBoard(nsw, code, type = 'dep', now = Date.now()) {
     const cancelled = Boolean(L.cancelled || L.skipped[i]);
     routes.add(t.route);
     services.push({ _t: at, id: `${nsw.cfg.idp}:${tripId}`, headcode: lineName(nsw, t), bus: isBus(nsw, t), booked: hm(secs),
-      expected: cancelled ? 'Cancelled' : dl == null ? (gone && L.live ? 'Departed' : null) : dl >= 60 ? clockOf(at + dl * 1000) : 'On time',
+      expected: cancelled ? 'Cancelled' : dl == null ? (gone && L.live ? 'Departed' : null) : dl >= 60 ? clockOf(at + dl * 1000, tz) : 'On time',
       delay: dl == null ? null : Math.round(dl / 60), cancelled, noLive: dl == null && !cancelled, departed: gone,
       place: type === 'dep' ? stName(nsw, t.stops[t.stops.length - 1][0]) : stName(nsw, t.stops[0][0]),
       platform: platformOf(nsw, sid), toc: operatorOf(nsw, t), tocCode: null, lineColor: routeOf(nsw, t).color,
@@ -369,10 +371,11 @@ export function nswBoard(nsw, code, type = 'dep', now = Date.now()) {
 }
 
 export function nswTrain(nsw, id, now = Date.now()) {
+  const tz = nsw.cfg.tz;
   const tripId = String(id).slice(nsw.cfg.idp.length + 1);
   const t = nsw.trips.get(tripId);
   if (!t) return { error: 'That train isn\'t in the timetable just now.' };
-  const base = baseOf(t, now);
+  const base = baseOf(t, now, tz);
   const L = liveOf(nsw, t, now, base);
   const stops = t.stops.map(([sid, a, dp], i) => {
     const first = i === 0;
@@ -381,8 +384,8 @@ export function nswTrain(nsw, id, now = Date.now()) {
     const passed = i <= L.behind;
     const late = d != null ? Math.round(d / 60) : null;
     return { name: stName(nsw, sid), crs: nsw.stations.has(nsw.cfg.codeOf(nsw.parentOf(sid))) ? nsw.cfg.codeOf(nsw.parentOf(sid)) : null, booked: main != null ? hm(main) : null,
-      actual: passed && d != null && main != null ? clockOf(base + (main + d) * 1000) : null,
-      expected: !passed && d != null && main != null ? (d >= 60 ? clockOf(base + (main + d) * 1000) : 'On time') : null,
+      actual: passed && d != null && main != null ? clockOf(base + (main + d) * 1000, tz) : null,
+      expected: !passed && d != null && main != null ? (d >= 60 ? clockOf(base + (main + d) * 1000, tz) : 'On time') : null,
       depBooked: !first && a != null && dp != null && dp !== a ? hm(dp) : null,
       state: passed ? 'passed' : 'due', pass: false, platform: platformOf(nsw, sid), cancelled: L.cancelled || L.skipped[i], late, noLive: d == null };
   });

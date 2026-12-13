@@ -73,7 +73,7 @@ export async function vicProbe() {
 import { createNsw, readNswZip, finishNsw, applyNswRt, nswDate } from './nsw.js';
 
 export const VIC_CFG = {
-  code: 'VIC', idp: 'vic', source: 'ptv', who: 'Transport Victoria', city: 'Melbourne', credit: 'Transport Victoria Open Data (CC BY 4.0)',
+  tz: 'Australia/Melbourne', code: 'VIC', idp: 'vic', source: 'ptv', who: 'Transport Victoria', city: 'Melbourne', credit: 'Transport Victoria Open Data (CC BY 4.0)',
   codeOf: (sid) => 'VIC' + String(sid).replace(/^vic:rail:/i, '').replace(/[^A-Za-z0-9]/g, '').toUpperCase(),
   operatorOf: (r) => (/^aus:vic:vic-01-/.test(r.id || '') ? 'V/Line' : 'Metro Trains Melbourne'),
   showVehicle: (v) => (/^V\d+$/.test(v) ? `Train ${v}.` : /\d+[MT]/.test(v) ? `Carriages: ${v.split('-').join(', ')}.` : '')
@@ -81,7 +81,7 @@ export const VIC_CFG = {
 export const createVic = () => createNsw(VIC_CFG);
 
 export async function loadVic(vic, now = Date.now()) {
-  const dates = [-1, 0, 1].map((d) => nswDate(now + d * 86400000));
+  const dates = [-1, 0, 1].map((d) => nswDate(now + d * 86400000, VIC_CFG.tz));
   const { files } = await vicZipFiles((n) => /^[12]\/google_transit\.zip$/i.test(n));
   if (!files['1/google_transit.zip'] && !files['2/google_transit.zip']) throw new Error('Transport Victoria timetable: train folders missing from the zip');
   const acc = { stops: new Map(), routes: new Map(), trips: new Map(), cats: new Map() };
