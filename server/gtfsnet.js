@@ -1,0 +1,47 @@
+// A train network from a public GTFS timetable plus GTFS-Realtime feeds, using the same machinery
+// as NSW (server/nsw.js). Used for New York (LIRR, Metro-North) and Prague (PID).
+import GtfsRealtimeBindings from 'gtfs-realtime-bindings';
+import { createNsw, readNswZip, finishNsw, applyNswRt, nswDate } from './nsw.js';
+
+const UA = { 'user-agent': 'MikesTrainTracker/1.0' };
+async function feed(url) {
+  const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(30000) });
+  if (!res.ok) throw new Error(`${new URL(url).host} returned ${res.status}`);
+  const buf = new Uint8Array(await res.arrayBuffer());
+  return GtfsRealtimeBindings.transit_realtime.FeedMessage.toObject(GtfsRealtimeBindings.transit_realtime.FeedMessage.decode(buf), { longs: Number, enums: String });
+}
+
+// spec: { cfg, gtfs: url, vp: [urls], tu: [urls], al: [urls], fix(feed, net) }
+export function gtfsNet(spec) {
+  const net = createNsw(spec.cfg);
+  net.load = async (now = Date.now()) => {
+    const dates = [-1, 0, 1].map((d) => nswDate(now + d * 86400000, spec.cfg.tz));
+    const res = await fetch(spec.gtfs, { headers: UA, redirect: 'follow', signal: AbortSignal.timeout(300000) });
+    if (!res.ok) throw new Error(`timetable returned ${res.status}`);
+    const buf = new Uint8Array(await res.arrayBuffer());
+    const acc = { stops: new Map(), routes: new Map(), trips: new Map(), cats: new Map() };
+    await readNswZip(net, buf, dates, acc);
+    for (const [id, r] of acc.routes) r.id = id;
+    if (!acc.trips.size) throw new Error('the timetable had no trains for these dates');
+    finishNsw(net, acc, dates);
+    net.error = null;
+    return { stations: net.stations.size, trips: net.trips.size };
+  };
+  net.poll = async () => {
+    const get = (u) => feed(u).then((f) => { net.feeds[u] = null; return spec.fix ? spec.fix(f, net) : f; }).catch((e) => { net.feeds[u] = e.message; return null; });
+    const [vp, tu, al] = await Promise.all([spec.vp || [], spec.tu || [], spec.al || []].map((list) => Promise.all(list.map(get))));
+    const ok = (l) => l.filter(Boolean);
+    if (!ok(vp).length && !ok(tu).length) throw new Error(Object.values(net.feeds).find(Boolean) || 'live feed unavailable');
+    applyNswRt(net, { vp: ok(vp), tu: ok(tu), al: ok(al)[0] || null });
+  };
+  net.start = (delayMs, log) => {
+    const load = () => net.load().then((r) => log(`${r.stations} stations, ${r.trips} trips`)).catch((e) => { net.error = e.message; log('timetable failed: ' + e.message); setTimeout(load, 30 * 60000); });
+    setTimeout(load, delayMs);
+    setInterval(() => { if (net.dates.length && net.dates[1] !== nswDate(Date.now(), spec.cfg.tz)) load(); }, 10 * 60000);
+    setInterval(() => (net.trips.size ? net.poll().catch((e) => { net.rtError = e.message; }) : null), 30000);
+  };
+  net.debug = (box, trainsIn) => ({ stations: net.stations.size, sample: [...net.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), trips: net.trips.size, dates: net.dates,
+    timetableLoaded: net.loadedAt ? new Date(net.loadedAt).toISOString() : null, positions: net.positions.size, onMapNow: trainsIn(net, box).length, updates: net.updates.size, alerts: net.alerts.length,
+    liveAt: net.rtAt ? new Date(net.rtAt).toISOString() : null, feedErrors: Object.fromEntries(Object.entries(net.feeds).filter(([, v]) => v)), error: net.error, liveError: net.rtError });
+  return net;
+}

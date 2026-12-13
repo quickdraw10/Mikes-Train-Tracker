@@ -160,6 +160,7 @@ export async function readNswZip(nsw, buf, dates, acc) {
     },
     'calendar_dates.txt': (r) => pending.push(r),
     'vehicle_categories.txt': (r) => acc.cats.set(r.vehicle_category_id, r.vehicle_category_name),
+    'agency.txt': (r) => { if (!acc.agencies) acc.agencies = new Map(); acc.agencies.set(r.agency_id || '', r.agency_name); },
     'trips.txt': (r) => pending.push(['trip', r])
   });
   // exceptions after the calendar, trips after both (whatever order the zip had them in)
@@ -194,12 +195,13 @@ export function finishNsw(nsw, acc, dates) {
     if (t.stops.length < 2) { acc.trips.delete(t.id); continue; }
     t.stops.forEach(([sid], i) => { const p = parentOf(sid); if (!byStation.has(p)) { if (pass) return; byStation.set(p, []); } byStation.get(p).push([t.id, i]); });
   }
+  nsw.agencies = acc.agencies || new Map();
   nsw.stops = acc.stops; nsw.routes = acc.routes; nsw.trips = acc.trips; nsw.cats = acc.cats; nsw.byStation = byStation; nsw.dates = dates;
   nsw.parentOf = parentOf;
   nsw.stations = new Map();
   for (const sid of byStation.keys()) {
     const s = acc.stops.get(sid);
-    if (s) nsw.stations.set(nsw.cfg.codeOf(sid), { crs: nsw.cfg.codeOf(sid), name: s.name.replace(/( Railway)? Station$/i, ''), lat: s.lat, lon: s.lon, country: 'au', sid });
+    if (s) nsw.stations.set(nsw.cfg.codeOf(sid), { crs: nsw.cfg.codeOf(sid), name: s.name.replace(/( Railway)? Station$/i, ''), lat: s.lat, lon: s.lon, country: nsw.cfg.country || 'au', sid });
   }
   nsw.loadedAt = Date.now(); nsw.error = null;
 }
@@ -287,8 +289,12 @@ export function liveOf(nsw, t, now = Date.now(), base = baseOf(t, now, nsw.cfg.t
       if (s) {
         if (firstIdx < 0) firstIdx = i;
         skipped[i] = s.skipped;
-        const d = s.arrDelay ?? s.depDelay;
-        if (d != null && !s.skipped) carry = { arr: s.arrDelay ?? s.depDelay, dep: s.depDelay ?? s.arrDelay };
+        // some feeds give only the expected clock time: the delay is that minus the timetable
+        const [, sa, sd] = t.stops[i];
+        const ad = s.arrDelay ?? (s.arrTime && sa != null ? Math.round((s.arrTime - (base + sa * 1000)) / 1000) : null);
+        const dd = s.depDelay ?? (s.depTime && sd != null ? Math.round((s.depTime - (base + sd * 1000)) / 1000) : null);
+        const d = ad ?? dd;
+        if (d != null && !s.skipped) carry = { arr: ad ?? dd, dep: dd ?? ad };
       }
       if (firstIdx >= 0) per[i] = carry;
     }
@@ -313,9 +319,9 @@ const platformOf = (nsw, sid) => {
   const m = /Platform\s+(\S+)$/i.exec(s.name);
   return m ? m[1] : null;
 };
-const lineName = (nsw, t) => { const r = routeOf(nsw, t); return isBus(nsw, t) ? 'Bus' : r.short || (r.agency === 'NSWTTLT' ? 'NSW TrainLink' : ''); };
+const lineName = (nsw, t) => { const r = routeOf(nsw, t); return isBus(nsw, t) ? 'Bus' : r.short || (r.agency === 'NSWTTLT' ? 'NSW TrainLink' : nsw.cfg.longAsLine ? r.long || '' : ''); };
 const isBus = (nsw, t) => /replacement bus/i.test(routeOf(nsw, t).short || '');
-const operatorOf = (nsw, t) => nsw.cfg.operatorOf(routeOf(nsw, t));
+const operatorOf = (nsw, t) => { const r = routeOf(nsw, t); return nsw.cfg.operatorOf({ ...r, agencyName: nsw.agencies && nsw.agencies.get(r.agency || '') }); };
 const OCC = { EMPTY: 'empty', MANY_SEATS_AVAILABLE: 'plenty of seats', FEW_SEATS_AVAILABLE: 'few seats', STANDING_ROOM_ONLY: 'standing room only', CRUSHED_STANDING_ROOM_ONLY: 'very crowded', FULL: 'full' };
 
 export function nswTrainsIn(nsw, box, now = Date.now()) {
@@ -330,7 +336,7 @@ export function nswTrainsIn(nsw, box, now = Date.now()) {
     const d = nextI != null && L.per[nextI] ? Math.round(L.per[nextI].arr / 60) : null;
     out.push({ id: `${nsw.cfg.idp}:${tripId}`, code: lineName(nsw, t), lat: p.lat, lon: p.lon, delay: d, cancelled: L.cancelled, band: null, toc: operatorOf(nsw, t), tocCode: null,
       origin: stName(nsw, t.stops[0][0]), dest: stName(nsw, t.stops[t.stops.length - 1][0]), next: nextI != null ? stName(nsw, t.stops[nextI][0]) : null,
-      lastEvent: null, last: null, lineColor: routeOf(nsw, t).color, country: 'au' });
+      lastEvent: null, last: null, lineColor: routeOf(nsw, t).color, country: nsw.cfg.country || 'au' });
   }
   return out;
 }
