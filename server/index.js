@@ -39,7 +39,7 @@ import { band as bandOf } from '../app/model.js';
 import { vicProbe, createVic, loadVic, pollVicRt } from './vic.js';
 import { nswProbe, createNsw, loadNsw, pollNswRt, nswTrainsIn, nswBoard, nswTrain, nswDate } from './nsw.js';
 import { chProbe, createSwitzerland, loadSwissStations, loadBundledSwiss, chBoard, chTrain } from './ch.js';
-import { seProbe, createSweden, loadSeStations, pollSePositions, swedishTrainsIn, seBoard, seTrain } from './se.js';
+import { seProbe, createSweden, loadSeStations, pollSePositions, pollSeDelays, swedishTrainsIn, seBoard, seTrain } from './se.js';
 import { deProbe, createGermany, loadGermanStations, deBoard, deTrain } from './de.js';
 import { esProbe, createSpain, loadSpain, pollSpainRt, spanishTrainsIn, esBoard, esTrain } from './es.js';
 import { nlProbe, createNl, loadNlStations, pollNlVehicles, dutchTrainsIn, nlBoard, nlTrain } from './nl.js';
@@ -389,6 +389,10 @@ if (live) {
     const sePos = () => pollSePositions(se).catch((e) => { se.posError = e.message; });
     sePos();
     setInterval(sePos, 15000);
+    // delays for the map: each train's latest reported time against its timetable, every minute
+    const seDel = () => pollSeDelays(se).catch((e) => { se.delayError = e.message; });
+    seDel();
+    setInterval(seDel, 60000);
   } else se.error = 'No Trafikverket key yet (TRAFIKVERKET_KEY in Railway)';
   const isSe = (code) => se.stations.has(code);
   const withDe = national;

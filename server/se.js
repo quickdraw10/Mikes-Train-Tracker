@@ -116,11 +116,34 @@ export async function pollSePositions(se) {
   applySePositions(se, r.result.TrainPosition);
 }
 const trainIdOf = (p) => { const t = p.Train || {}; const date = (t.OperationalTrainDepartureDate || '').slice(0, 10); return `se:${t.AdvertisedTrainNumber || t.OperationalTrainNumber}:${date}`; };
+// Delays for the trains on the map: each train's latest reported arrival or departure (the last hour)
+export function applySeDelays(se, anns, now = Date.now()) {
+  const m = new Map();
+  for (const a of anns || []) {
+    if (!a.TimeAtLocation || !a.AdvertisedTimeAtLocation || !a.AdvertisedTrainIdent) continue;
+    const key = `se:${a.AdvertisedTrainIdent}:${String(a.ScheduledDepartureDateTime || '').slice(0, 10)}`;
+    const at = Date.parse(a.TimeAtLocation);
+    const prev = m.get(key);
+    if (prev && prev.at >= at) continue;
+    m.set(key, { at, delay: Math.round((at - Date.parse(a.AdvertisedTimeAtLocation)) / 60000) });
+  }
+  se.delays = m; se.delayAt = now;
+}
+export async function pollSeDelays(se) {
+  const since = new Date(Date.now() - 60 * 60000).toISOString();
+  const filter = `<FILTER><GT name="TimeAtLocation" value="${since}"/></FILTER>`;
+  const inc = ['AdvertisedTrainIdent', 'ScheduledDepartureDateTime', 'AdvertisedTimeAtLocation', 'TimeAtLocation'].map((f) => `<INCLUDE>${f}</INCLUDE>`).join('');
+  const r = await trvQuery('TrainAnnouncement', '1.9', filter + inc, { namespace: 'rail.trafficinfo', limit: 10000 });
+  se.calls++;
+  if (r.status !== 200 || !r.result) throw new Error(`Trafikverket delays returned ${r.status}`);
+  applySeDelays(se, r.result.TrainAnnouncement);
+}
+const delayOf = (se, id, now) => { const d = se.delays && now - (se.delayAt || 0) < 5 * 60000 ? se.delays.get(id) : null; return d ? d.delay : null; };
 const POS_NOTE = 'Position from Trafikverket: its train control system, or the train\'s own GPS where fitted.';
 export function swedishTrainsIn(se, box, now = Date.now()) {
   if (!se.posAt || now - se.posAt > POS_FRESH) return [];
   return se.positions.filter((p) => now - p.ts <= POS_FRESH && p.pt.lat >= box.s && p.pt.lat <= box.n && p.pt.lon >= box.w && p.pt.lon <= box.e)
-    .map((p) => ({ id: trainIdOf(p), code: `Train ${(p.Train || {}).AdvertisedTrainNumber || (p.Train || {}).OperationalTrainNumber}`, lat: p.pt.lat, lon: p.pt.lon, delay: null, cancelled: false, band: null,
+    .map((p) => ({ id: trainIdOf(p), code: `Train ${(p.Train || {}).AdvertisedTrainNumber || (p.Train || {}).OperationalTrainNumber}`, lat: p.pt.lat, lon: p.pt.lon, delay: delayOf(se, trainIdOf(p), now), cancelled: false, band: null,
       toc: null, tocCode: null, speed: p.Speed >= 0 ? p.Speed : null, heading: p.Bearing ?? null, ageSec: Math.round((now - p.ts) / 1000), country: 'se' }));
 }
 

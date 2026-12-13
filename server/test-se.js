@@ -1,6 +1,6 @@
 // Sweden (Trafikverket): stations, positions, boards, journeys — samples shaped like its replies
 import assert from 'node:assert/strict';
-import { createSweden, setSeStations, applySePositions, swedishTrainsIn, boardFromTrv, detailFromTrv, seCode, svEnglish } from './se.js';
+import { createSweden, setSeStations, applySePositions, swedishTrainsIn, applySeDelays, boardFromTrv, detailFromTrv, seCode, svEnglish } from './se.js';
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log('  ✓', name); };
@@ -57,4 +57,16 @@ test('train page: actual times where it has been, estimate ahead; position sourc
   assert.match(d.liveNote, /train control system, or the train's own GPS/);
 });
 test('Swedish wordings', () => { assert.equal(svEnglish('Prel. tid'), 'Provisional time'); assert.equal(svEnglish('Något annat'), 'Något annat'); });
+test('map delays: latest report per train, matched by number and date', () => {
+  const se2 = createSweden();
+  const now = Date.parse('2026-12-13T12:00:00Z');
+  applySePositions(se2, [{ Train: { AdvertisedTrainNumber: '575', OperationalTrainDepartureDate: '2026-12-13T00:00:00.000+01:00' }, Position: { WGS84: 'POINT (17.9 59.5)' }, TimeStamp: new Date(now - 20000).toISOString(), Speed: 120 }], now);
+  applySeDelays(se2, [
+    { AdvertisedTrainIdent: '575', ScheduledDepartureDateTime: '2026-12-13T00:00:00.000+01:00', AdvertisedTimeAtLocation: '2026-12-13T12:30:00.000+01:00', TimeAtLocation: '2026-12-13T12:34:00.000+01:00' },
+    { AdvertisedTrainIdent: '575', ScheduledDepartureDateTime: '2026-12-13T00:00:00.000+01:00', AdvertisedTimeAtLocation: '2026-12-13T12:50:00.000+01:00', TimeAtLocation: '2026-12-13T12:56:00.000+01:00' },
+    { AdvertisedTrainIdent: '575', ScheduledDepartureDateTime: '2026-12-12T00:00:00.000+01:00', AdvertisedTimeAtLocation: '2026-12-12T12:50:00.000+01:00', TimeAtLocation: '2026-12-12T13:56:00.000+01:00' }], now);
+  const t = swedishTrainsIn(se2, { s: 55, n: 69, w: 10, e: 25 }, now);
+  assert.equal(t.length, 1);
+  assert.equal(t[0].delay, 6);
+});
 console.log(`\n${passed} Sweden tests passed`);

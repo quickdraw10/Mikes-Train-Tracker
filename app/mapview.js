@@ -259,6 +259,8 @@ function drawTrains(res) {
     document.getElementById('map-count').innerHTML = `<span class="pill wait c-bad">${res.offline ? 'Offline' : 'No data'}</span> ${esc(res.error)}`;
     return;
   }
+  // every country's trains coloured the same way: by how late they are (no live delay: the pale dot)
+  for (const t of res.trains || []) if (!t.band && !t.color) t.band = bandOf(t.delay, t.cancelled);
   lastRes = res;
   trainLayer.clearLayers();
   const z = map.getZoom();
