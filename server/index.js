@@ -599,6 +599,15 @@ if (live) {
 
 // ---- live updates to connected phones ----
 const view = () => buildView(raw, Date.now(), livePanels || undefined);
+// Networks set up but whose stations or timetable haven't arrived yet (right after a restart the big
+// timetables take a few minutes), so the app can say "still loading" rather than look broken.
+function stillLoading() {
+  if (raw.mode !== 'live') return [];
+  const nets = [['Ireland', ieState], ['Eurostar', ezState], ['Finland', fiState], ['Netherlands', nlState], ['Spain', esState], ['Germany', deState], ['Sweden', seState],
+    ['Switzerland', chState], ['Norway', noState], ['Sydney', nswState], ['Melbourne', vicState], ['Brisbane', qldState], ['Hong Kong', hkState],
+    ...gtfsNets.map((n) => [n.name === 'pid' ? 'Prague' : n.name === 'lirr' ? 'Long Island Rail Road' : 'Metro-North', n.net])];
+  return nets.filter(([, st]) => st && st.stations && st.stations.size === 0 && !(st.error && /No .* (key|token)/i.test(st.error))).map(([name]) => name);
+}
 // each phone gets only the panel it is showing (the rest by name only), at most every 2 seconds
 const clients = new Map();
 const forPanel = (v, i) => (i == null ? v : { ...v, panels: v.panels.map((p, j) => (j === i ? p : { name: p.name, subtitle: p.subtitle, area: p.area, tracks: [], note: 'Loading this panel…', stub: true })) });
@@ -823,7 +832,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/api/de-debug') return json(200, deState ? { keys: Boolean(process.env.DB_CLIENT_ID && process.env.DB_API_KEY), stations: deState.stations.size, sample: [...deState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), boardsCached: deState.boards.size, callsSinceStart: deState.calls, error: deState.error } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/countries') return json(200, raw.mode !== 'live' ? { gb: true } : {
     gb: true, ie: Boolean(ieState && ieState.stations.size), ez: Boolean(ezState && ezState.stations.size), nl: Boolean(nlState && nlState.stations.size),
-    de: Boolean(deState && deState.stations.size), es: Boolean(esState && esState.stations.size), se: Boolean(seState && seState.stations.size), ch: Boolean(chState && chState.stations.size), no: Boolean(noState && noState.stations.size), us: gtfsNets.some((n) => n.name !== 'pid' && n.net.stations.size), cz: gtfsNets.some((n) => n.name === 'pid' && n.net.stations.size), hk: Boolean(hkState && hkState.stations.size), au: Boolean((nswState && nswState.stations.size) || (vicState && vicState.stations.size) || (qldState && qldState.stations.size)), fi: Boolean(fiState && fiState.stations.size) });
+    de: Boolean(deState && deState.stations.size), es: Boolean(esState && esState.stations.size), se: Boolean(seState && seState.stations.size), ch: Boolean(chState && chState.stations.size), no: Boolean(noState && noState.stations.size), us: gtfsNets.some((n) => n.name !== 'pid' && n.net.stations.size), cz: gtfsNets.some((n) => n.name === 'pid' && n.net.stations.size), hk: Boolean(hkState && hkState.stations.size), au: Boolean((nswState && nswState.stations.size) || (vicState && vicState.stations.size) || (qldState && qldState.stations.size)), fi: Boolean(fiState && fiState.stations.size), loading: stillLoading() });
   if (url.pathname === '/api/se-debug') return json(200, seState ? { key: Boolean(process.env.TRAFIKVERKET_KEY), stations: seState.stations.size, sample: [...seState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), positions: seState.positions.length, positionsAt: seState.posAt ? new Date(seState.posAt).toISOString() : null, callsSinceStart: seState.calls, error: seState.error, positionsError: seState.posError, sampleOnMap: swedishTrainsIn(seState, { w: 10, s: 55, e: 25, n: 70 }).slice(0, 2) } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/ch-debug') return json(200, chState ? { key: Boolean(process.env.SWISS_OJP_KEY), stations: chState.stations.size, stationSource: chState.stationSource, stationNote: chState.stationNote, sample: [...chState.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), callsSinceStart: chState.calls, error: chState.error } : { note: 'Not running (demo mode)' });
   if (url.pathname === '/api/ch-probe') return chProbe().then((o) => json(200, o)).catch((e) => json(500, { error: e.message }));

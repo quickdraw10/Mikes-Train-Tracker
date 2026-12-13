@@ -947,7 +947,21 @@ dropPanel.addEventListener('click', (e) => {
   if (c) { const x = COUNTRIES.find((y) => y.id === c.dataset.ctry); openDrop = null; renderDrop(); if (x) map.flyToBounds(x.bounds, { duration: 0.9 }); }
 });
 document.addEventListener('click', () => { if (openDrop) { openDrop = null; renderDrop(); } });
-api.countries().then((c) => { liveCountries = c; drawAreas(); }).catch(() => {});
+// After an update the big timetables take a few minutes to reload: say which, and check again
+let loadTimer = null;
+function loadCountries() {
+  return api.countries().then((c) => {
+    liveCountries = c; drawAreas();
+    const note = document.getElementById('loading-note');
+    const list = (c && c.loading) || [];
+    note.hidden = !list.length;
+    if (list.length) note.innerHTML = `<span class="spin" aria-hidden="true"></span><span>Still loading ${esc(list.length > 4 ? list.slice(0, 4).join(', ') + ' and ' + (list.length - 4) + ' more' : list.join(', '))}. This takes a few minutes after an update.</span>`;
+    clearTimeout(loadTimer);
+    if (list.length) loadTimer = setTimeout(loadCountries, 30000);
+  }).catch(() => {});
+}
+loadCountries();
+{ const mc = document.getElementById('map-count'); if (!mc.innerHTML) mc.innerHTML = '<span class="pill wait-conn">Connecting</span> Getting live trains…'; }
 
 async function openArea(a) {
   map.flyTo([a.lat, a.lon], 12, { duration: 0.8 });

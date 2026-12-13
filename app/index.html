@@ -21,6 +21,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.3/leaflet-maplibre-gl.js"></script>
 </head>
 <body data-theme="dark" data-tab="map">
+  <div id="busybar" class="busybar" hidden role="progressbar" aria-label="Loading"><i></i></div>
   <header class="brand">
     <img src="icon.svg" width="34" height="34" alt="">
     <div class="wordmark"><span class="mikes">Mike's</span><span class="tt">Train Tracker</span></div>
@@ -47,6 +48,7 @@
       </div>
       <div id="drop-panel" class="drop-panel" hidden></div>
       <button id="map-count" class="map-count" aria-live="polite" aria-label="List the trains in view"></button>
+      <div id="loading-note" class="loading-note" hidden aria-live="polite"></div>
     </div>
     <div id="sel-bar" class="sel-bar" hidden aria-live="polite"></div>
     <button id="lu-up" class="lu-more up" hidden aria-label="More lines above"><svg width="16" height="10" viewBox="0 0 16 10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8l6-6 6 6"/></svg></button>

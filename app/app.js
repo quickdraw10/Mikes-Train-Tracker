@@ -50,7 +50,7 @@ function connect() {
   if (API_BASE === null || typeof EventSource === 'undefined') return startDemo();
   // (a plain timer rather than AbortSignal.timeout, which older iPhones don't have)
   const timed = (url) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), 8000); return fetch(url, { cache: 'no-store', signal: c.signal }).finally(() => clearTimeout(t)); };
-  const check = () => timed(API_BASE + '/api/health')
+  const check = () => api.track(timed(API_BASE + '/api/health'))
     .then((r) => { if (!r.ok) throw new Error(); api.useServer(API_BASE); if (ui.source !== 'server') { ui.source = 'server'; render(); } syncStream(); })
     .catch(() => { if (ui.source !== 'offline') { ui.source = 'offline'; api.useOffline(API_BASE); render(); } setTimeout(check, 15000); });
   check();
@@ -69,6 +69,14 @@ function syncStream() {
   };
 }
 document.addEventListener('visibilitychange', syncStream);
+
+// the moving bar at the top: appears when something has taken more than a third of a second
+const busyBar = document.getElementById('busybar');
+let busyTimer = null;
+window.addEventListener('mtt:busy', (e) => {
+  if (e.detail > 0) { if (!busyTimer && busyBar.hidden) busyTimer = setTimeout(() => { busyTimer = null; busyBar.hidden = false; }, 350); }
+  else { clearTimeout(busyTimer); busyTimer = null; busyBar.hidden = true; }
+});
 
 // ---------- shared bits ----------
 function statusLine(v) {

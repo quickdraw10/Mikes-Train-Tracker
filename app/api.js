@@ -20,7 +20,18 @@ export function useDemo() {
 export function useOffline(apiBase) { base = apiBase; set('offline'); }
 export const OFFLINE = { error: 'Can\'t reach the live data right now. It will reconnect automatically.', offline: true };
 
+// How many requests are on their way: the app shows a moving bar at the top while any is
+// slower than a moment, so a wait never looks like a failure.
+let busy = 0;
+const busyChanged = () => window.dispatchEvent(new CustomEvent('mtt:busy', { detail: busy }));
+export async function track(promise) {
+  busy++; busyChanged();
+  try { return await promise; } finally { busy--; busyChanged(); }
+}
 async function get(path, cache = 'no-store') {
+  return track(getNow(path, cache));
+}
+async function getNow(path, cache) {
   const res = await fetch(base + path, { cache });
   const body = await res.json().catch(() => ({ error: 'The data service sent something unexpected.' }));
   if (!res.ok && !body.error) body.error = 'The data service returned ' + res.status;
