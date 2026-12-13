@@ -12,7 +12,7 @@ const GTFS_URLS = () => [process.env.QLD_GTFS_URL, 'https://gtfsrt.api.translink
 const UA = { 'user-agent': 'MikesTrainTracker/1.0' };
 
 export const QLD_CFG = {
-  tz: 'Australia/Brisbane', code: 'QLD', idp: 'qld', source: 'translink', who: 'Translink', city: 'Brisbane', credit: 'Translink, Queensland Government (CC BY 4.0)',
+  tz: 'Australia/Brisbane', preferLong: true, code: 'QLD', idp: 'qld', source: 'translink', who: 'Translink', city: 'Brisbane', credit: 'Translink, Queensland Government (CC BY 4.0)',
   codeOf: (sid) => 'QLD' + String(sid).replace(/^place_/i, '').replace(/[^A-Za-z0-9]/g, '').toUpperCase(),
   operatorOf: () => 'Queensland Rail'
 };
