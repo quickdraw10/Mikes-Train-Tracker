@@ -319,7 +319,7 @@ const platformOf = (nsw, sid) => {
   const m = /Platform\s+(\S+)$/i.exec(s.name);
   return m ? m[1] : null;
 };
-const lineName = (nsw, t) => { const r = routeOf(nsw, t); return isBus(nsw, t) ? 'Bus' : nsw.cfg.preferLong && r.long ? r.long.replace(/\s*\([^)]*\)\s*$/, '').replace(/\s+-\s+/g, ' – ') : r.short || (r.agency === 'NSWTTLT' ? 'NSW TrainLink' : nsw.cfg.longAsLine ? r.long || '' : ''); };
+const lineName = (nsw, t) => { const r = routeOf(nsw, t); return isBus(nsw, t) ? 'Bus' : nsw.cfg.preferLong && (r.long || r.desc) ? (r.long || r.desc).replace(/\s*\([^)]*\)\s*$/, '').replace(/\s+-\s+/g, ' – ') : r.short || (r.agency === 'NSWTTLT' ? 'NSW TrainLink' : nsw.cfg.longAsLine ? r.long || '' : ''); };
 const isBus = (nsw, t) => /replacement bus/i.test(routeOf(nsw, t).short || '');
 const operatorOf = (nsw, t) => { const r = routeOf(nsw, t); return nsw.cfg.operatorOf({ ...r, agencyName: nsw.agencies && nsw.agencies.get(r.agency || '') }); };
 const OCC = { EMPTY: 'empty', MANY_SEATS_AVAILABLE: 'plenty of seats', FEW_SEATS_AVAILABLE: 'few seats', STANDING_ROOM_ONLY: 'standing room only', CRUSHED_STANDING_ROOM_ONLY: 'very crowded', FULL: 'full' };

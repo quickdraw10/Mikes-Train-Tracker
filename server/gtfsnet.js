@@ -47,6 +47,6 @@ export function gtfsNet(spec) {
   };
   net.debug = (box, trainsIn) => ({ stations: net.stations.size, sample: [...net.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), trips: net.trips.size, dates: net.dates,
     timetableLoaded: net.loadedAt ? new Date(net.loadedAt).toISOString() : null, positions: net.positions.size, onMapNow: trainsIn(net, box).length, updates: net.updates.size, alerts: net.alerts.length,
-    liveAt: net.rtAt ? new Date(net.rtAt).toISOString() : null, feedErrors: Object.fromEntries(Object.entries(net.feeds).filter(([, v]) => v)), error: net.error, liveError: net.rtError, rawSample: net.rawSample || null });
+    liveAt: net.rtAt ? new Date(net.rtAt).toISOString() : null, feedErrors: Object.fromEntries(Object.entries(net.feeds).filter(([, v]) => v)), error: net.error, liveError: net.rtError, rawSample: net.rawSample || null, routes: [...net.routes.entries()].slice(0, 12).map(([id, r]) => ({ id, short: r.short, long: r.long, desc: r.desc })) });
   return net;
 }
