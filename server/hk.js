@@ -46,8 +46,13 @@ export async function loadHongKong(hk) {
   if (!csv.ok) throw new Error(`MTR station list returned ${csv.status}`);
   const byCode = linesFromCsv(await csv.text());
   const q = '[out:json][timeout:90];(nwr["railway"="station"](22.15,113.83,22.57,114.45);nwr["public_transport"="station"](22.15,113.83,22.57,114.45););out center tags;';
-  const o = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', headers: { ...UA, 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q), signal: AbortSignal.timeout(120000) });
-  if (!o.ok) throw new Error(`OpenStreetMap lookup returned ${o.status}`);
+  // OpenStreetMap's public query servers: the main one, then two well-known mirrors
+  let o = null;
+  for (const host of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter']) {
+    try { o = await fetch(host, { method: 'POST', headers: { ...UA, 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q), signal: AbortSignal.timeout(120000) }); } catch { o = null; }
+    if (o && o.ok) break;
+  }
+  if (!o || !o.ok) throw new Error(`OpenStreetMap lookup returned ${o ? o.status : 'no reply'}`);
   const els = ((await o.json()).elements || []).map((e) => (e.center ? { ...e, lat: e.center.lat, lon: e.center.lon } : e));
   hk.osmCount = els.length;
   const n = placeStations(hk, byCode, els);

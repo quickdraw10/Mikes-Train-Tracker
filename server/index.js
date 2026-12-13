@@ -574,7 +574,7 @@ if (live) {
   const hk = createHongKong();
   hkState = hk;
   {
-    const hkLoad = () => loadHongKong(hk).then((n) => console.log(`[hk] ${n} stations`)).catch((e) => { hk.error = e.message; setTimeout(hkLoad, 30 * 60000); });
+    const hkLoad = () => loadHongKong(hk).then((n) => console.log(`[hk] ${n} stations`)).catch((e) => { hk.error = e.message; setTimeout(hkLoad, 5 * 60000); });
     hkLoad();
     setInterval(hkLoad, 7 * 24 * 3600000);
   }
