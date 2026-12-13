@@ -45,10 +45,12 @@ export async function loadHongKong(hk) {
   const csv = await fetch('https://opendata.mtr.com.hk/data/mtr_lines_and_stations.csv', { headers: UA, signal: AbortSignal.timeout(30000) });
   if (!csv.ok) throw new Error(`MTR station list returned ${csv.status}`);
   const byCode = linesFromCsv(await csv.text());
-  const q = '[out:json][timeout:90];area["ISO3166-1"="HK"][admin_level=2]->.a;(node["railway"="station"](area.a);node["public_transport"="station"](area.a););out body;';
+  const q = '[out:json][timeout:90];(nwr["railway"="station"](22.15,113.83,22.57,114.45);nwr["public_transport"="station"](22.15,113.83,22.57,114.45););out center tags;';
   const o = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', headers: { ...UA, 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q), signal: AbortSignal.timeout(120000) });
   if (!o.ok) throw new Error(`OpenStreetMap lookup returned ${o.status}`);
-  const n = placeStations(hk, byCode, (await o.json()).elements);
+  const els = ((await o.json()).elements || []).map((e) => (e.center ? { ...e, lat: e.center.lat, lon: e.center.lon } : e));
+  hk.osmCount = els.length;
+  const n = placeStations(hk, byCode, els);
   if (!n) throw new Error('No MTR stations could be placed');
   hk.error = null;
   return n;
