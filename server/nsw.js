@@ -201,7 +201,7 @@ export function finishNsw(nsw, acc, dates) {
   nsw.stations = new Map();
   for (const sid of byStation.keys()) {
     const s = acc.stops.get(sid);
-    if (s) nsw.stations.set(nsw.cfg.codeOf(sid), { crs: nsw.cfg.codeOf(sid), name: s.name.replace(/( Railway)? Station$/i, ''), lat: s.lat, lon: s.lon, country: nsw.cfg.country || 'au', sid });
+    if (s) nsw.stations.set(nsw.cfg.codeOf(sid), { crs: nsw.cfg.codeOf(sid), name: ((nsw.cfg.rename || {})[s.name] || s.name).replace(/( Railway)? Station$/i, ''), lat: s.lat, lon: s.lon, country: nsw.cfg.country || 'au', sid });
   }
   nsw.loadedAt = Date.now(); nsw.error = null;
 }
@@ -311,7 +311,7 @@ export function liveOf(nsw, t, now = Date.now(), base = baseOf(t, now, nsw.cfg.t
 }
 
 const routeOf = (nsw, t) => nsw.routes.get(t.route) || {};
-const stName = (nsw, sid) => { const p = nsw.parentOf(sid); const s = nsw.stops.get(p) || nsw.stops.get(sid); return s ? s.name.replace(/( Railway)? Station$/i, '') : sid; };
+const stName = (nsw, sid) => { const p = nsw.parentOf(sid); const s = nsw.stops.get(p) || nsw.stops.get(sid); return s ? ((nsw.cfg.rename || {})[s.name] || s.name).replace(/( Railway)? Station$/i, '') : sid; };
 const platformOf = (nsw, sid) => {
   const s = nsw.stops.get(sid);
   if (!s) return null;

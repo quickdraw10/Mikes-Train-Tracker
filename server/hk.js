@@ -73,7 +73,7 @@ export function boardFromMtr(hk, code, type, replies) {
       if (t.valid === 'N') continue;
       const mins = Number(t.ttnt);
       services.push({ _t: t.time, id: `hk:${line}:${st.code}:${dir}:${t.seq}`, headcode: line, lineColor: LINES[line][1], booked: hhmm(t.time),
-        expected: mins <= 0 ? (type === 'arr' ? 'Arriving' : 'Departing') : `${mins} min`, delay: null, cancelled: false, noLive: false, departed: false,
+        expected: mins <= 0 ? (type === 'arr' ? 'Arriving' : 'Departing') : mins <= 60 ? `${mins} min` : null, delay: null, cancelled: false, noLive: false, departed: false,
         place: hk.names.get(t.dest) || t.dest, platform: t.plat || null, toc: 'MTR', tocCode: null, calls: null, reason: null });
     }
   }
