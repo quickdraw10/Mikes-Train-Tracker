@@ -14,7 +14,7 @@ async function feed(url, headers = {}) {
   return GtfsRealtimeBindings.transit_realtime.FeedMessage.toObject(GtfsRealtimeBindings.transit_realtime.FeedMessage.decode(buf), { longs: Number, enums: String });
 }
 
-// spec: { cfg, gtfs: url, vp: [urls], tu: [urls], al: [urls], fix(feed, net), headers() }
+// spec: { cfg, gtfs: url, vp: [urls], tu: [urls], al: [urls] or all: [urls], pollMs, fix(feed, net), headers() }
 export function gtfsNet(spec) {
   const net = createNsw(spec.cfg);
   net.load = async (now = Date.now()) => {
@@ -32,7 +32,8 @@ export function gtfsNet(spec) {
   };
   net.poll = async () => {
     const get = (u) => feed(u, spec.headers ? spec.headers() : {}).then((f) => { net.feeds[u] = null; return spec.fix ? spec.fix(f, net) : f; }).catch((e) => { net.feeds[u] = e.message; return null; });
-    const [vp, tu, al] = await Promise.all([spec.vp || [], spec.tu || [], spec.al || []].map((list) => Promise.all(list.map(get))));
+    // a network whose positions, delays and alerts all come in one feed is fetched once
+    const [vp, tu, al] = spec.all ? await Promise.all(spec.all.map(get)).then((l) => [l, l, l]) : await Promise.all([spec.vp || [], spec.tu || [], spec.al || []].map((list) => Promise.all(list.map(get))));
     const ok = (l) => l.filter(Boolean);
     const e0 = (ok(tu)[0] || {}).entity || [];
     net.rawSample = { liveTrips: e0.slice(0, 3).map((e) => e.tripUpdate && e.tripUpdate.trip), timetableTrips: [...net.trips.values()].slice(0, 3).map((t) => ({ id: t.id, short: t.short })) };
@@ -43,7 +44,7 @@ export function gtfsNet(spec) {
     const load = () => net.load().then((r) => log(`${r.stations} stations, ${r.trips} trips`)).catch((e) => { net.error = e.message; log('timetable failed: ' + e.message); setTimeout(load, 30 * 60000); });
     setTimeout(load, delayMs);
     setInterval(() => { if (net.dates.length && net.dates[1] !== nswDate(Date.now(), spec.cfg.tz)) load(); }, 10 * 60000);
-    setInterval(() => (net.trips.size ? net.poll().catch((e) => { net.rtError = e.message; }) : null), 30000);
+    setInterval(() => (net.trips.size ? net.poll().catch((e) => { net.rtError = e.message; }) : null), spec.pollMs || 30000);
   };
   net.debug = (box, trainsIn) => ({ stations: net.stations.size, sample: [...net.stations.values()].slice(0, 3).map((s) => `${s.crs} ${s.name}`), trips: net.trips.size, dates: net.dates,
     timetableLoaded: net.loadedAt ? new Date(net.loadedAt).toISOString() : null, positions: net.positions.size, onMapNow: trainsIn(net, box).length, updates: net.updates.size, alerts: net.alerts.length,

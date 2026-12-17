@@ -10,7 +10,9 @@ export const akl = gtfsNet({
     lineNames: { 'E-W': 'East West Line', 'S-C': 'South City Line', 'O-W': 'Onehunga West Line' }, credit: 'Auckland Transport open data (CC BY 4.0)', source: 'at', longAsLine: true,
     code: 'AKL', idp: 'akl', codeOf: (sid) => 'AKL' + String(sid).replace(/[^A-Za-z0-9]/g, '').toUpperCase(), operatorOf: () => 'Auckland One Rail (AT Metro)' },
   gtfs: 'https://gtfs.at.govt.nz/gtfs.zip',
-  vp: [RT + 'vehiclelocations'], tu: [RT + 'tripupdates'], al: [RT + 'servicealerts'],
+  // AT allows 35,000 calls a week: one combined feed (positions, delays and alerts together) once a
+  // minute is about 10,000 a week, leaving room for restarts
+  all: [RT.replace(/\/$/, '')], pollMs: 60000,
   headers: () => ({ 'Ocp-Apim-Subscription-Key': (process.env.AT_KEY || '').trim(), Accept: 'application/x-protobuf' }),
   // the feeds cover buses and ferries too: keep only alerts naming a train line
   fix: (f, net) => { if ((f.entity || []).some((e) => e.alert)) f.entity = f.entity.filter((e) => !e.alert || (e.alert.informedEntity || []).some((x) => x.routeId != null && net.routes.has(String(x.routeId)))); return f; }
